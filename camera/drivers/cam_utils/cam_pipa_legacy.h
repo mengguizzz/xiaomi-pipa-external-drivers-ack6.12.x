@@ -28,7 +28,6 @@ struct cam_pipa_event_wire {
 	union {
 		struct cam_pipa_error_wire err_msg;
 		struct cam_req_mgr_frame_msg frame_msg;
-		struct cam_req_mgr_custom_msg custom_msg;
 	} u;
 };
 
@@ -49,14 +48,6 @@ static inline int cam_pipa_encode_event(const struct cam_req_mgr_message *info,
 		wire->u.err_msg.device_hdl = info->u.err_msg.device_hdl;
 		wire->u.err_msg.link_hdl = info->u.err_msg.link_hdl;
 		wire->u.err_msg.resource_size = info->u.err_msg.resource_size;
-		break;
-	case V4L_EVENT_CAM_REQ_MGR_CUSTOM_EVT:
-		wire->u.custom_msg.custom_type = info->u.custom_msg.custom_type;
-		wire->u.custom_msg.request_id = info->u.custom_msg.request_id;
-		wire->u.custom_msg.frame_id = info->u.custom_msg.frame_id;
-		wire->u.custom_msg.timestamp = info->u.custom_msg.timestamp;
-		wire->u.custom_msg.link_hdl = info->u.custom_msg.link_hdl;
-		wire->u.custom_msg.custom_data = info->u.custom_msg.custom_data;
 		break;
 	default:
 		return -EOPNOTSUPP;
