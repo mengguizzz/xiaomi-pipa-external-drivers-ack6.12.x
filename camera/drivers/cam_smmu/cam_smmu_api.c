@@ -5803,6 +5803,11 @@ static int cam_smmu_probe(struct platform_device *pdev)
 			return -ENOMEM;
 		}
 
+		/* ACK does not populate children of this vendor-specific bus. */
+		rc = devm_of_platform_populate(dev);
+		if (rc)
+			return rc;
+
 		rc = component_add(&pdev->dev, &cam_smmu_component_ops);
 	} else if (of_device_is_compatible(dev->of_node,
 		"qcom,msm-cam-smmu-cb")) {
