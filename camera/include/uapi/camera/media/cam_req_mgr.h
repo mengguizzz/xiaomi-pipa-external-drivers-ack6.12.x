@@ -369,28 +369,32 @@ struct cam_req_mgr_link_properties {
 /**
  * cam_req_mgr specific opcode ids
  */
-#define CAM_REQ_MGR_CREATE_DEV_NODES            (CAM_COMMON_OPCODE_MAX + 1)
-#define CAM_REQ_MGR_CREATE_SESSION              (CAM_COMMON_OPCODE_MAX + 2)
-#define CAM_REQ_MGR_DESTROY_SESSION             (CAM_COMMON_OPCODE_MAX + 3)
-#define CAM_REQ_MGR_LINK                        (CAM_COMMON_OPCODE_MAX + 4)
-#define CAM_REQ_MGR_UNLINK                      (CAM_COMMON_OPCODE_MAX + 5)
-#define CAM_REQ_MGR_SCHED_REQ                   (CAM_COMMON_OPCODE_MAX + 6)
-#define CAM_REQ_MGR_FLUSH_REQ                   (CAM_COMMON_OPCODE_MAX + 7)
-#define CAM_REQ_MGR_SYNC_MODE                   (CAM_COMMON_OPCODE_MAX + 8)
-#define CAM_REQ_MGR_ALLOC_BUF                   (CAM_COMMON_OPCODE_MAX + 9)
-#define CAM_REQ_MGR_MAP_BUF                     (CAM_COMMON_OPCODE_MAX + 10)
-#define CAM_REQ_MGR_RELEASE_BUF                 (CAM_COMMON_OPCODE_MAX + 11)
-#define CAM_REQ_MGR_CACHE_OPS                   (CAM_COMMON_OPCODE_MAX + 12)
-#define CAM_REQ_MGR_LINK_CONTROL                (CAM_COMMON_OPCODE_MAX + 13)
-#define CAM_REQ_MGR_LINK_V2                     (CAM_COMMON_OPCODE_MAX + 14)
-#define CAM_REQ_MGR_REQUEST_DUMP                (CAM_COMMON_OPCODE_MAX + 15)
-#define CAM_REQ_MGR_SCHED_REQ_V2                (CAM_COMMON_OPCODE_MAX + 16)
-#define CAM_REQ_MGR_LINK_PROPERTIES             (CAM_COMMON_OPCODE_MAX + 17)
-#define CAM_REQ_MGR_ALLOC_BUF_V2                (CAM_COMMON_OPCODE_MAX + 18)
-#define CAM_REQ_MGR_MAP_BUF_V2                  (CAM_COMMON_OPCODE_MAX + 19)
-#define CAM_REQ_MGR_MEM_CPU_ACCESS_OP           (CAM_COMMON_OPCODE_MAX + 20)
-#define CAM_REQ_MGR_QUERY_CAP                   (CAM_COMMON_OPCODE_MAX + 21)
-#define CAM_REQ_MGR_SCHED_REQ_V3                (CAM_COMMON_OPCODE_MAX + 22)
+/* Pipa's 4.19 CamX ABI predates CAM_QUERY_CAP_V2. Keep CRM independent
+ * of additions to the common device opcode namespace.
+ */
+#define CAM_PIPA_CRM_OPCODE_BASE                0x109
+#define CAM_REQ_MGR_CREATE_DEV_NODES            (CAM_PIPA_CRM_OPCODE_BASE + 1)
+#define CAM_REQ_MGR_CREATE_SESSION              (CAM_PIPA_CRM_OPCODE_BASE + 2)
+#define CAM_REQ_MGR_DESTROY_SESSION             (CAM_PIPA_CRM_OPCODE_BASE + 3)
+#define CAM_REQ_MGR_LINK                        (CAM_PIPA_CRM_OPCODE_BASE + 4)
+#define CAM_REQ_MGR_UNLINK                      (CAM_PIPA_CRM_OPCODE_BASE + 5)
+#define CAM_REQ_MGR_SCHED_REQ                   (CAM_PIPA_CRM_OPCODE_BASE + 6)
+#define CAM_REQ_MGR_FLUSH_REQ                   (CAM_PIPA_CRM_OPCODE_BASE + 7)
+#define CAM_REQ_MGR_SYNC_MODE                   (CAM_PIPA_CRM_OPCODE_BASE + 8)
+#define CAM_REQ_MGR_ALLOC_BUF                   (CAM_PIPA_CRM_OPCODE_BASE + 9)
+#define CAM_REQ_MGR_MAP_BUF                     (CAM_PIPA_CRM_OPCODE_BASE + 10)
+#define CAM_REQ_MGR_RELEASE_BUF                 (CAM_PIPA_CRM_OPCODE_BASE + 11)
+#define CAM_REQ_MGR_CACHE_OPS                   (CAM_PIPA_CRM_OPCODE_BASE + 12)
+#define CAM_REQ_MGR_LINK_CONTROL                (CAM_PIPA_CRM_OPCODE_BASE + 13)
+#define CAM_REQ_MGR_LINK_V2                     (CAM_PIPA_CRM_OPCODE_BASE + 14)
+#define CAM_REQ_MGR_REQUEST_DUMP                (CAM_PIPA_CRM_OPCODE_BASE + 15)
+#define CAM_REQ_MGR_SCHED_REQ_V2                (CAM_PIPA_CRM_OPCODE_BASE + 16)
+#define CAM_REQ_MGR_LINK_PROPERTIES             (CAM_PIPA_CRM_OPCODE_BASE + 17)
+#define CAM_REQ_MGR_ALLOC_BUF_V2                (CAM_PIPA_CRM_OPCODE_BASE + 18)
+#define CAM_REQ_MGR_MAP_BUF_V2                  (CAM_PIPA_CRM_OPCODE_BASE + 19)
+#define CAM_REQ_MGR_MEM_CPU_ACCESS_OP           (CAM_PIPA_CRM_OPCODE_BASE + 20)
+#define CAM_REQ_MGR_QUERY_CAP                   (CAM_PIPA_CRM_OPCODE_BASE + 21)
+#define CAM_REQ_MGR_SCHED_REQ_V3                (CAM_PIPA_CRM_OPCODE_BASE + 22)
 
 /* end of cam_req_mgr opcodes */
 
