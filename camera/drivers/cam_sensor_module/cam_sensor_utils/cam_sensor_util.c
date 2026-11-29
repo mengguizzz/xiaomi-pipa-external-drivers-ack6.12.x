@@ -1498,6 +1498,17 @@ int32_t cam_sensor_update_power_settings(void *cmd_buf,
 			for (i = 0; i < pwr_cmd->count; i++, pwr_up++) {
 				power_info->power_setting[pwr_up].seq_type =
 				pwr_cmd->power_settings_flex[i].power_seq_type;
+				/* E404 CamX has CUSTOM_REG3 at wire value 8; RESET
+				 * through CUSTOM_GPIO2 are therefore shifted by one.
+				 * REG3 has no backend here: reject it explicitly.
+				 */
+				if (power_info->power_setting[pwr_up].seq_type == 8 ||
+					power_info->power_setting[pwr_up].seq_type > 12) {
+					rc = -EOPNOTSUPP;
+					goto free_power_settings;
+				}
+				if (power_info->power_setting[pwr_up].seq_type >= 9)
+					power_info->power_setting[pwr_up].seq_type--;
 				power_info->power_setting[pwr_up].config_val =
 				pwr_cmd->power_settings_flex[i].config_val_low;
 				power_info->power_setting[pwr_up].delay = 0;
@@ -1607,6 +1618,12 @@ int32_t cam_sensor_update_power_settings(void *cmd_buf,
 				&power_info->power_down_setting[pwr_down];
 				pwr_settings->seq_type =
 				pwr_cmd->power_settings_flex[i].power_seq_type;
+				if (pwr_settings->seq_type == 8 || pwr_settings->seq_type > 12) {
+					rc = -EOPNOTSUPP;
+					goto free_power_settings;
+				}
+				if (pwr_settings->seq_type >= 9)
+					pwr_settings->seq_type--;
 				pwr_settings->config_val =
 				pwr_cmd->power_settings_flex[i].config_val_low;
 				power_info->power_down_setting[pwr_down].delay
@@ -2241,7 +2258,7 @@ int cam_sensor_core_power_up(struct cam_sensor_power_ctrl_t *ctrl,
 				rc = cam_soc_util_clk_enable(soc_info, CAM_CLK_SW_CLIENT_IDX,
 					false, j, 0);
 				CAM_INFO(CAM_SENSOR_UTIL,
-					"sensor power MCLK dev=%s clk=%s requested=%ld actual=%lu rc=%d",
+					"sensor power MCLK dev=%s clk=%s requested=%d actual=%lu rc=%d",
 					dev_name(soc_info->dev), soc_info->clk_name[j],
 					soc_info->clk_rate[0][j], clk_get_rate(soc_info->clk[j]), rc);
 				if (rc) {
