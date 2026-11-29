@@ -472,12 +472,16 @@ int hfi_cmd_ubwc_config_ext(int client_handle, uint32_t *ubwc_ipe_cfg,
 
 	size = sizeof(struct hfi_cmd_prop) +
 		sizeof(struct hfi_cmd_ubwc_cfg_ext);
+	/* Kona's v1 ABI ends after BPS and IPE; OFE was added later. */
+	if (!ubwc_ofe_cfg)
+		size -= sizeof(struct hfi_cmd_ubwc_cfg);
 
 	CAM_DBG(CAM_HFI,
 		"[%s] hfi hdl: %d size of ubwc %u, ubwc_ipe_cfg[rd-0x%x,wr-0x%x] ubwc_bps_cfg[rd-0x%x,wr-0x%x] ubwc_ofe_cfg[rd-0x%x,wr-0x%x]",
 		hfi->client_name, client_handle, size,
 		ubwc_ipe_cfg[0], ubwc_ipe_cfg[1], ubwc_bps_cfg[0],
-		ubwc_bps_cfg[1], ubwc_ofe_cfg[0], ubwc_ofe_cfg[1]);
+		ubwc_bps_cfg[1], ubwc_ofe_cfg ? ubwc_ofe_cfg[0] : 0,
+		ubwc_ofe_cfg ? ubwc_ofe_cfg[1] : 0);
 
 	prop = CAM_MEM_ZALLOC(size, GFP_KERNEL);
 	if (!prop)
@@ -493,8 +497,10 @@ int hfi_cmd_ubwc_config_ext(int client_handle, uint32_t *ubwc_ipe_cfg,
 	prop_ref_data[2] = ubwc_bps_cfg[1];
 	prop_ref_data[3] = ubwc_ipe_cfg[0];
 	prop_ref_data[4] = ubwc_ipe_cfg[1];
-	prop_ref_data[5] = ubwc_ofe_cfg[0];
-	prop_ref_data[6] = ubwc_ofe_cfg[1];
+	if (ubwc_ofe_cfg) {
+		prop_ref_data[5] = ubwc_ofe_cfg[0];
+		prop_ref_data[6] = ubwc_ofe_cfg[1];
+	}
 	hfi_write_cmd(client_handle, prop);
 	CAM_MEM_FREE(prop);
 

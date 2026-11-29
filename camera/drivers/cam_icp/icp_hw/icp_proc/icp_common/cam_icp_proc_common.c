@@ -219,7 +219,7 @@ static int cam_icp_proc_validate_ubwc_cfg(struct cam_icp_ubwc_cfg *ubwc_cfg,
 }
 
 int cam_icp_proc_ubwc_configure(struct cam_icp_proc_ubwc_cfg_cmd *ubwc_cfg_cmd,
-	bool force_disable_ubwc, int hfi_handle)
+	bool force_disable_ubwc, int hfi_handle, bool legacy_v1)
 {
 	struct cam_icp_ubwc_cfg *ubwc_cfg;
 	int i = 0, ddr_type, rc;
@@ -262,7 +262,8 @@ int cam_icp_proc_ubwc_configure(struct cam_icp_proc_ubwc_cfg_cmd *ubwc_cfg_cmd,
 			ipe_ubwc_cfg[1], bps_ubwc_cfg[1], ofe_ubwc_cfg[1]);
 	}
 
-	rc = hfi_cmd_ubwc_config_ext(hfi_handle, ipe_ubwc_cfg, bps_ubwc_cfg, ofe_ubwc_cfg);
+	rc = hfi_cmd_ubwc_config_ext(hfi_handle, ipe_ubwc_cfg, bps_ubwc_cfg,
+		legacy_v1 ? NULL : ofe_ubwc_cfg);
 	if (rc) {
 		CAM_ERR(CAM_ICP, "Failed to write UBWC configure rc=%d", rc);
 		return rc;

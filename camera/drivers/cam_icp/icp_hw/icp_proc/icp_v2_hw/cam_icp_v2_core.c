@@ -106,7 +106,7 @@ static int cam_icp_v2_ubwc_configure(struct cam_hw_soc_info *soc_info,
 	ubwc_proc_cmd.ubwc_cfg_dev_mask = ubwc_cmd->ubwc_cfg_dev_mask;
 
 	return cam_icp_proc_ubwc_configure(&ubwc_proc_cmd,
-		ubwc_cmd->disable_ubwc_comp, core_info->hfi_handle);
+		ubwc_cmd->disable_ubwc_comp, core_info->hfi_handle, false);
 }
 
 static int cam_icp_v2_cpas_vote(struct cam_icp_v2_core_info *core_info,

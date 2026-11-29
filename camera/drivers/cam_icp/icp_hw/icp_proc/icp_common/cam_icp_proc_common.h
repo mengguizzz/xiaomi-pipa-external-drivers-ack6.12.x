@@ -63,6 +63,6 @@ int cam_icp_proc_mini_dump(struct cam_icp_hw_dump_args *args,
  * @brief : Update UBWC configuration for IPE and BPS
  */
 int cam_icp_proc_ubwc_configure(struct cam_icp_proc_ubwc_cfg_cmd *ubwc_cfg_cmd,
-	bool force_disable_ubwc, int hfi_handle);
+	bool force_disable_ubwc, int hfi_handle, bool legacy_v1);
 
 #endif /* _CAM_ICP_UTILS_H_ */

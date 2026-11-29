@@ -715,8 +715,9 @@ int cam_icp_v1_process_cmd(void *device_priv, uint32_t cmd_type,
 				icp_soc_info->uconfig.ubwc_cfg);
 		else {
 			ubwc_proc_cmd.ubwc_cfg = &icp_soc_info->uconfig.ubwc_cfg_ext;
+			ubwc_proc_cmd.ubwc_cfg_dev_mask = ubwc_cmd->ubwc_cfg_dev_mask;
 			rc = cam_icp_proc_ubwc_configure(&ubwc_proc_cmd,
-				ubwc_cmd->disable_ubwc_comp, core_info->hfi_handle);
+				ubwc_cmd->disable_ubwc_comp, core_info->hfi_handle, true);
 		}
 		break;
 	}
