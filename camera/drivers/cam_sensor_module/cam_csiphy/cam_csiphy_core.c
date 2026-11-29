@@ -2622,7 +2622,7 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 	csiphy_reg = csiphy_dev->ctrl_reg->csiphy_reg;
 	status_reg_ptr = csiphy_reg->status_reg_params;
 
-	if (!status_reg_ptr) {
+	if (!status_reg_ptr && csiphy_dev->hw_version != CSIPHY_VERSION_V121) {
 		CAM_ERR(CAM_CSIPHY, "CSIPHY %d status reg is NULL: %s",
 			soc_info->index, CAM_IS_NULL_TO_STR(status_reg_ptr));
 		return -EINVAL;
@@ -3233,7 +3233,8 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 			goto cpas_stop;
 		}
 
-		if (cam_common_read_poll_timeout(csiphybase +
+		/* Kona uses the external refgen regulator, not a v2 PHY status bit. */
+		if (status_reg_ptr && cam_common_read_poll_timeout(csiphybase +
 			status_reg_ptr->refgen_status_offset,
 			CSIPHY_POLL_DELAY_US, CSIPHY_POLL_TIMEOUT_US,
 			CSPIHY_REFGEN_STATUS_BIT, CSPIHY_REFGEN_STATUS_BIT, &refgen_status)) {
@@ -3275,7 +3276,7 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 
 		cam_csiphy_release_from_reset_state(csiphy_dev, csiphybase, offset);
 
-		if (g_phy_data[soc_info->index].is_3phase) {
+		if (status_reg_ptr && g_phy_data[soc_info->index].is_3phase) {
 			for (i = 0; i < CAM_CSIPHY_MAX_CPHY_LANES; i++) {
 				if (status_reg_ptr->cphy_lane_status[i]) {
 					cphy_trio_status = cam_io_r_mb(csiphybase +

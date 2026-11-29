@@ -2240,6 +2240,10 @@ int cam_sensor_core_power_up(struct cam_sensor_power_ctrl_t *ctrl,
 			for (j = 0; j < soc_info->num_clk; j++) {
 				rc = cam_soc_util_clk_enable(soc_info, CAM_CLK_SW_CLIENT_IDX,
 					false, j, 0);
+				CAM_INFO(CAM_SENSOR_UTIL,
+					"sensor power MCLK dev=%s clk=%s requested=%ld actual=%lu rc=%d",
+					dev_name(soc_info->dev), soc_info->clk_name[j],
+					soc_info->clk_rate[0][j], clk_get_rate(soc_info->clk[j]), rc);
 				if (rc) {
 					CAM_ERR(CAM_UTIL,
 						"Failed in clk enable %d", i);
@@ -2268,6 +2272,11 @@ int cam_sensor_core_power_up(struct cam_sensor_power_ctrl_t *ctrl,
 				power_setting->seq_type,
 				gpio_num_info,
 				(int) power_setting->config_val);
+			CAM_INFO(CAM_SENSOR_UTIL,
+				"sensor power GPIO dev=%s type=%d gpio=%u value=%ld rc=%d",
+				dev_name(soc_info->dev), power_setting->seq_type,
+				gpio_num_info->gpio_num[power_setting->seq_type],
+				power_setting->config_val, rc);
 			if (rc < 0) {
 				CAM_ERR(CAM_SENSOR_UTIL,
 					"Error in handling VREG GPIO");
