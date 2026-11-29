@@ -1120,6 +1120,10 @@ static int __cam_csiphy_parse_lane_info_cmd_buf(
 		return -EINVAL;
 	}
 
+	if (preamble_en && !csiphy_dev->ctrl_reg->csiphy_bist_reg) {
+		cam_mem_put_cpu_buf(cmd_desc->mem_handle);
+		return -EOPNOTSUPP;
+	}
 	csiphy_dev->preamble_enable = preamble_en;
 	lane_assign = csiphy_dev->csiphy_info[index].lane_assign;
 	lane_cnt = csiphy_dev->csiphy_info[index].lane_cnt;
@@ -1895,7 +1899,41 @@ int32_t cam_csiphy_config_dev(struct csiphy_device *csiphy_dev,
 
 	lane_enable = csiphy_dev->csiphy_info[index].lane_enable;
 
-	if (csiphy_dev->csiphy_info[index].csiphy_3phase) {
+	/* Kona common settings include lane enable and reset release. The old
+	 * backend programs these immediately before the per-lane tables.
+	 * Preserve that order rather than borrowing a v2 reset-release sequence.
+	 */
+	if (csiphy_dev->hw_version == CSIPHY_VERSION_V121) {
+		struct csiphy_reg_t *common = csiphy_dev->ctrl_reg->csiphy_common_reg;
+
+		for (i = 0; i < csiphy_reg->csiphy_common_reg_array_size; i++) {
+			uint32_t value = common[i].reg_data;
+
+			switch (common[i].csiphy_param_type) {
+			case CSIPHY_LANE_ENABLE:
+				value = lane_enable;
+				break;
+			case CSIPHY_2PH_REGS:
+				if (is_3phase)
+					continue;
+				break;
+			case CSIPHY_3PH_REGS:
+				if (!is_3phase)
+					continue;
+				break;
+			case CSIPHY_DEFAULT_PARAMS:
+				break;
+			default:
+				continue;
+			}
+			cam_io_w_mb(value, csiphybase + common[i].reg_addr);
+			if (common[i].delay)
+				usleep_range(common[i].delay, common[i].delay + 10);
+		}
+	}
+
+	if (csiphy_dev->csiphy_info[index].csiphy_3phase &&
+		csiphy_dev->hw_version != CSIPHY_VERSION_V121) {
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
 		rc = oplus_cam_csiphy_cphy_data_rate_config(csiphy_dev, index, datarate_variant_idx, input_cdr_val, cdr_set_status);
 #else
@@ -1941,6 +1979,13 @@ int32_t cam_csiphy_config_dev(struct csiphy_device *csiphy_dev,
 
 		if (reg_array[i].delay > 0)
 			usleep_range(reg_array[i].delay, reg_array[i].delay + 5);
+	}
+
+	/* Kona applies rate deltas after its per-lane defaults. */
+	if (is_3phase && csiphy_dev->hw_version == CSIPHY_VERSION_V121) {
+		rc = cam_csiphy_cphy_data_rate_config(csiphy_dev, index, datarate_variant_idx);
+		if (rc)
+			return rc;
 	}
 
 	if (csiphy_dev->preamble_enable)
