@@ -5,6 +5,7 @@
  */
 
 #include "cam_sensor_dev.h"
+#include <linux/pm_runtime.h>
 #include "cam_req_mgr_dev.h"
 #include "cam_sensor_soc.h"
 #include "cam_sensor_core.h"
@@ -605,6 +606,11 @@ static int cam_sensor_component_bind(struct device *dev,
 	soc_info->pdev = pdev;
 	soc_info->dev = &pdev->dev;
 	soc_info->dev_name = pdev->name;
+	if (soc_info->dev->pm_domain) {
+		rc = devm_pm_runtime_enable(soc_info->dev);
+		if (rc)
+			goto free_s_ctrl;
+	}
 
 	/* Initialize sensor device type */
 	s_ctrl->of_node = pdev->dev.of_node;

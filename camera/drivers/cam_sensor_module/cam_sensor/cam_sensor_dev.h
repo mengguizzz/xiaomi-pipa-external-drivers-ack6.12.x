@@ -183,6 +183,7 @@ struct cam_sensor_ctrl_t {
 	bool                           is_res_info_updated;
 	uint64_t                       last_applied_done_timestamp;
 	bool                           hw_no_ops;
+	bool                           pipa_domain_active;
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
 	int                            is_support_laser;
 	int                            pid;
