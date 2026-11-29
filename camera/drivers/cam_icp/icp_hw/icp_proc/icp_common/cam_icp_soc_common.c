@@ -333,6 +333,9 @@ int cam_icp_soc_update_clk_rate(struct cam_hw_soc_info *soc_info,
 	if (rc)
 		return rc;
 
-	hfi_send_freq_info(hfi_handle, clk_rate);
+	if (soc_info->soc_private &&
+		((struct cam_icp_soc_info *)soc_info->soc_private)->hw_version !=
+		CAM_ICP_V1_VERSION)
+		hfi_send_freq_info(hfi_handle, clk_rate);
 	return 0;
 }

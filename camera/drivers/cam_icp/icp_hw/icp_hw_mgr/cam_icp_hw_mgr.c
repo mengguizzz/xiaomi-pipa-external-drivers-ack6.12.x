@@ -8755,8 +8755,9 @@ static int cam_icp_mgr_acquire_hw(void *hw_mgr_priv, void *acquire_hw_args)
 			hfi_set_debug_level(hw_mgr->hfi_handle, hw_mgr->icp_debug_type,
 				hw_mgr->icp_dbg_lvl);
 
-		hfi_set_fw_dump_levels(hw_mgr->hfi_handle, hw_mgr->icp_fw_dump_lvl,
-			hw_mgr->icp_fw_ramdump_lvl);
+		if (hw_mgr->icp_dev_intf->hw_type != CAM_ICP_HW_ICP_V1)
+			hfi_set_fw_dump_levels(hw_mgr->hfi_handle, hw_mgr->icp_fw_dump_lvl,
+				hw_mgr->icp_fw_ramdump_lvl);
 
 		rc = cam_icp_send_ubwc_cfg(hw_mgr);
 		if (rc)

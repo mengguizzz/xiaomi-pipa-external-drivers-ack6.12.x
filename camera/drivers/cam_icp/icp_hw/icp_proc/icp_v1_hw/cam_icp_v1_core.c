@@ -254,13 +254,7 @@ int cam_icp_v1_init_hw(void *device_priv, void *args,
 			cam_io_w_mb(icp_v1_soc_info->qos_val,
 				soc_info->reg_map[ICP_V1_BASE].mem_base +
 				ICP_V1_CSR_ACCESS);
-		if (send_freq_info) {
-			int32_t clk_rate = 0;
-
-			clk_rate = cam_wrapper_clk_get_rate(soc_info->clk[soc_info->src_clk_idx],
-				soc_info->clk_name[soc_info->src_clk_idx]);
-			hfi_send_freq_info(core_info->hfi_handle, clk_rate);
-		}
+		/* Kona ICP v1 firmware has no frequency-notification property. */
 	}
 
 	spin_lock_irqsave(&icp_v1_dev->hw_lock, flags);
@@ -302,9 +296,6 @@ int cam_icp_v1_deinit_hw(void *device_priv,
 		return 0;
 	}
 	spin_unlock_irqrestore(&icp_v1_dev->hw_lock, flags);
-
-	if (send_freq_info)
-		hfi_send_freq_info(core_info->hfi_handle, 0);
 
 	rc = cam_icp_soc_resources_disable(soc_info);
 
