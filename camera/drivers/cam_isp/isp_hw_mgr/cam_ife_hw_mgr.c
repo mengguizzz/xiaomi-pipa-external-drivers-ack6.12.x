@@ -17189,13 +17189,42 @@ static int cam_ife_hw_mgr_handle_hw_epoch(
 	return 0;
 }
 
+static int cam_ife_mgr_get_vfe_sof_timestamp(
+	struct cam_ife_hw_mgr_ctx *ctx,
+	struct cam_isp_hw_event_info *event,
+	struct cam_isp_hw_sof_event_data *sof)
+{
+	struct cam_isp_hw_mgr_res *res;
+	struct cam_isp_sof_ts_data *ts = event->event_data;
+	struct cam_hw_intf *hw_intf;
+
+	if (ts) {
+		sof->timestamp = ts->sof_ts;
+		return cam_ife_mgr_cmd_get_sof_timestamp(ctx, &sof->timestamp,
+			&sof->boot_time, NULL, &ts->boot_time, false);
+	}
+
+	if (list_empty(&ctx->res_list_ife_csid))
+		return -EINVAL;
+	res = list_first_entry(&ctx->res_list_ife_csid,
+		struct cam_isp_hw_mgr_res, list);
+	if (!res->hw_res[0])
+		return -EINVAL;
+	hw_intf = res->hw_res[0]->hw_intf;
+	if (g_ife_hw_mgr.csid_hw_caps[hw_intf->hw_idx].major_version != 1)
+		return -EINVAL;
+
+	/* VFE v3 has no event payload; use the legacy CSID hardware timer. */
+	return cam_ife_mgr_cmd_get_sof_timestamp(ctx, &sof->timestamp,
+		&sof->boot_time, NULL, NULL, true);
+}
+
 static int cam_ife_hw_mgr_handle_hw_sof(
 	struct cam_ife_hw_mgr_ctx            *ife_hw_mgr_ctx,
 	struct cam_isp_hw_event_info         *event_info)
 {
 	cam_hw_event_cb_func                  ife_hw_irq_sof_cb;
 	struct cam_isp_hw_sof_event_data      sof_done_event_data;
-	struct cam_isp_sof_ts_data           *sof_and_boot_time;
 	struct timespec64 ts;
 
 	memset(&sof_done_event_data, 0, sizeof(sof_done_event_data));
@@ -17221,18 +17250,9 @@ static int cam_ife_hw_mgr_handle_hw_sof(
 				&sof_done_event_data.timestamp,
 				&sof_done_event_data.boot_time);
 			else {
-				if (!event_info->event_data) {
-					CAM_ERR(CAM_ISP, "SOF timestamp data is null: %s",
-						CAM_IS_NULL_TO_STR(event_info->event_data));
+				if (cam_ife_mgr_get_vfe_sof_timestamp(ife_hw_mgr_ctx,
+					event_info, &sof_done_event_data))
 					break;
-				}
-				sof_and_boot_time =
-					(struct cam_isp_sof_ts_data *)event_info->event_data;
-				sof_done_event_data.timestamp = sof_and_boot_time->sof_ts;
-				cam_ife_mgr_cmd_get_sof_timestamp(
-					ife_hw_mgr_ctx, &sof_done_event_data.timestamp,
-					&sof_done_event_data.boot_time, NULL,
-					&sof_and_boot_time->boot_time, false);
 			}
 		}
 
@@ -17254,18 +17274,9 @@ static int cam_ife_hw_mgr_handle_hw_sof(
 		if (!cam_isp_is_ctx_primary_rdi(ife_hw_mgr_ctx))
 			break;
 
-		if (!event_info->event_data) {
-			CAM_ERR(CAM_ISP, "SOF timestamp data is null: %s",
-				CAM_IS_NULL_TO_STR(event_info->event_data));
+		if (cam_ife_mgr_get_vfe_sof_timestamp(ife_hw_mgr_ctx,
+			event_info, &sof_done_event_data))
 			break;
-		}
-		sof_and_boot_time =
-			(struct cam_isp_sof_ts_data *)event_info->event_data;
-		sof_done_event_data.timestamp = sof_and_boot_time->sof_ts;
-		cam_ife_mgr_cmd_get_sof_timestamp(
-			ife_hw_mgr_ctx, &sof_done_event_data.timestamp,
-			&sof_done_event_data.boot_time, NULL,
-			&sof_and_boot_time->boot_time, false);
 
 		cam_hw_mgr_reset_out_of_sync_cnt(ife_hw_mgr_ctx);
 
