@@ -310,7 +310,9 @@ free_mem:
 	g_isp_dev.ctx_isp = NULL;
 
 unregister:
-	rc = cam_subdev_remove(&g_isp_dev.sd);
+	cam_subdev_remove(&g_isp_dev.sd);
+	if (!rc)
+		rc = -ENOMEM;
 err:
 	return rc;
 }

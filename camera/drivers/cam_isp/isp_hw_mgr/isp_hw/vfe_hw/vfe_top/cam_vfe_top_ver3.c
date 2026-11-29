@@ -660,6 +660,18 @@ int cam_vfe_top_ver3_process_cmd(void *device_priv, uint32_t cmd_type,
 	}
 
 	switch (cmd_type) {
+	case CAM_ISP_HW_CMD_QUERY_CAP: {
+		struct cam_isp_hw_cap *cap = cmd_args;
+
+		if (arg_size != sizeof(*cap))
+			return -EINVAL;
+		/* V3 has no V4 performance-counter or FCG interface. */
+		cap->num_perf_counters = 0;
+		cap->fcg_supported = false;
+		cap->max_fcg_ch_ctx = 0;
+		cap->max_fcg_predictions = 0;
+		break;
+	}
 	case CAM_ISP_HW_CMD_GET_CHANGE_BASE:
 		rc = cam_vfe_top_ver3_mux_get_base(top_priv,
 			cmd_args, arg_size);

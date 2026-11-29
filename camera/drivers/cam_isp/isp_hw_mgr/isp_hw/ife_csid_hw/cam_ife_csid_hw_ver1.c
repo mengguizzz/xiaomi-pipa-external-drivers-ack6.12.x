@@ -3812,6 +3812,15 @@ static int cam_ife_csid_ver1_process_cmd(void *hw_priv,
 	case CAM_ISP_HW_CMD_CSID_DUMP_CROP_REG:
 		/* Not supported in V1*/
 		break;
+	case CAM_ISP_HW_CMD_QUERY_CAP: {
+		struct cam_isp_hw_cap *cap = cmd_args;
+
+		if (!cap || arg_size != sizeof(*cap))
+			return -EINVAL;
+		/* This V1 backend programs one VC/DT pair per CID. */
+		cap->max_dt_supported = 1;
+		break;
+	}
 	default:
 		CAM_ERR(CAM_ISP, "CSID:%d unsupported cmd:%d",
 			csid_hw->hw_intf->hw_idx, cmd_type);
