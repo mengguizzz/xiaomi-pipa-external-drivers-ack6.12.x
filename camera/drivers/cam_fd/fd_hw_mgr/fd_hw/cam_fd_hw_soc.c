@@ -10,7 +10,7 @@
 #include <linux/slab.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
-#include <linux/clk/qcom.h>
+#include <linux/clk.h>
 
 #include "cam_fd_hw_core.h"
 #include "cam_fd_hw_soc.h"

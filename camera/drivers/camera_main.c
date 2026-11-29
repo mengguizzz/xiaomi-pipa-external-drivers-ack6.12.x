@@ -67,7 +67,13 @@
 #include "cam_common_util.h"
 #endif
 #ifndef CAMERA_COMPILE_BY
-#include "cam_generated_h"
+#define CAMERA_COMPILE_BY "pipa-ack612"
+#endif
+#ifndef CAMERA_COMPILE_HOST
+#define CAMERA_COMPILE_HOST "local"
+#endif
+#ifndef CAMERA_COMPILE_TIME
+#define CAMERA_COMPILE_TIME "unspecified"
 #endif
 
 char camera_banner[] = "Camera-Banner: (" CAMERA_COMPILE_BY "@"
