@@ -1062,9 +1062,10 @@ static int __cam_csiphy_parse_lane_info_cmd_buf(
 		uint8_t phase;
 
 		if (cmd_desc->offset > len || cmd_desc->length > len - cmd_desc->offset ||
-			cmd_desc->length < sizeof(struct cam_pipa_csiphy_wire)) {
+			cmd_desc->length < offsetof(struct cam_pipa_csiphy_wire, mipi_flags)) {
 			CAM_ERR(CAM_CSIPHY,
-				"Not enough buffer provided for cam_csiphy_info");
+				"Invalid legacy PHY buffer: offset=%u length=%u allocation=%zu",
+				cmd_desc->offset, cmd_desc->length, len);
 			rc = -EINVAL;
 			cam_mem_put_cpu_buf(cmd_desc->mem_handle);
 			return rc;

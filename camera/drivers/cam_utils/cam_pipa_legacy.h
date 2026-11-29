@@ -235,9 +235,11 @@ static inline int cam_pipa_decode_csiphy(const void *data, size_t len,
 {
 	struct cam_pipa_csiphy_wire wire;
 
-	if (len < sizeof(wire))
+	/* Tablet CamX uses 24 bytes; generic E404 adds an 8-byte extension. */
+	if (len != offsetof(struct cam_pipa_csiphy_wire, mipi_flags) && len < sizeof(wire))
 		return -EINVAL;
-	memcpy(&wire, data, sizeof(wire));
+	memset(&wire, 0, sizeof(wire));
+	memcpy(&wire, data, len < sizeof(wire) ? len : sizeof(wire));
 	if (wire.csiphy_3phase > 1 || wire.secure_mode > 1 ||
 		wire.lane_cnt == 0 ||
 		wire.lane_cnt > (wire.csiphy_3phase ? 3 : 4) ||
