@@ -7,6 +7,7 @@
 #define _CAM_FLASH_DEV_H_
 
 #include <linux/leds.h>
+#include <linux/led-class-flash.h>
 #include <linux/platform_device.h>
 #include <linux/delay.h>
 #include <linux/io.h>
@@ -190,6 +191,8 @@ struct cam_flash_func_tbl {
  * @last_flush_req      : last request to flush
  */
 struct cam_flash_ctrl {
+	struct led_classdev_flash          *pipa_led;
+	uint32_t                           pipa_torch_max_ua;
 	char device_name[CAM_CTX_DEV_NAME_MAX_LENGTH];
 	struct cam_hw_soc_info              soc_info;
 	struct platform_device             *pdev;

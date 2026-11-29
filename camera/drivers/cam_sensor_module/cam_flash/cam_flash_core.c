@@ -383,6 +383,40 @@ static int cam_flash_ops(struct cam_flash_ctrl *flash_ctrl,
 	soc_private = (struct cam_flash_private_soc *)
 		flash_ctrl->soc_info.soc_private;
 
+	if (flash_ctrl->pipa_led) {
+		struct led_classdev_flash *led = flash_ctrl->pipa_led;
+		uint32_t ua;
+		int rc;
+
+		/* CamX currents are mA; the standard flash class uses uA. */
+		if (op == CAMERA_SENSOR_FLASH_OP_FIRELOW) {
+			rc = led_set_flash_strobe(led, false);
+			if (rc)
+				return rc;
+			ua = min(flash_data->led_current_ma[0],
+				flash_ctrl->pipa_torch_max_ua / 1000) * 1000;
+			return led_set_brightness_sync(&led->led_cdev,
+				DIV_ROUND_CLOSEST_ULL((u64)ua * led->led_cdev.max_brightness,
+					flash_ctrl->pipa_torch_max_ua));
+		}
+		/* Delayed precise-duration firing requires a separate timed backend. */
+		if (op != CAMERA_SENSOR_FLASH_OP_FIREHIGH)
+			return -EOPNOTSUPP;
+		rc = led_set_brightness_sync(&led->led_cdev, LED_OFF);
+		if (rc)
+			return rc;
+		ua = min(flash_data->led_current_ma[0], led->brightness.max / 1000) * 1000;
+		if (!ua)
+			return led_set_flash_strobe(led, false);
+		rc = led_set_flash_brightness(led, ua);
+		if (rc)
+			return rc;
+		rc = led_set_flash_timeout(led, led->timeout.max);
+		if (rc)
+			return rc;
+		return led_set_flash_strobe(led, true);
+	}
+
 	if (op == CAMERA_SENSOR_FLASH_OP_FIRELOW) {
 		for (i = 0; i < flash_ctrl->torch_num_sources; i++) {
 			if (flash_ctrl->torch_trigger[i]) {
@@ -462,6 +496,12 @@ int cam_flash_off(struct cam_flash_ctrl *flash_ctrl)
 		return -EINVAL;
 	}
 	CAM_DBG(CAM_FLASH, "Flash OFF Triggered");
+	if (flash_ctrl->pipa_led) {
+		int rc = led_set_flash_strobe(flash_ctrl->pipa_led, false);
+		int torch_rc = led_set_brightness_sync(&flash_ctrl->pipa_led->led_cdev, LED_OFF);
+
+		return rc ? rc : torch_rc;
+	}
 	if (flash_ctrl->switch_trigger)
 		cam_res_mgr_led_trigger_event(flash_ctrl->switch_trigger,
 			(enum led_brightness)LED_SWITCH_OFF);

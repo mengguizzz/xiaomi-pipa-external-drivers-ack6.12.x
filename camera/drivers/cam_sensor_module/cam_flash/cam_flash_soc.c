@@ -297,6 +297,35 @@ int cam_flash_get_dt_data(struct cam_flash_ctrl *fctrl,
 
 	of_node = fctrl->of_node;
 
+	if (of_find_property(of_node, "leds", NULL)) {
+		struct led_classdev *led = devm_of_led_get(soc_info->dev, 0);
+		struct cam_flash_private_soc *priv = soc_info->soc_private;
+		struct device_node *led_node;
+
+		if (IS_ERR(led)) {
+			rc = PTR_ERR(led);
+			goto free_soc_private;
+		}
+		if (!(led->flags & LED_DEV_CAP_FLASH)) {
+			rc = -EOPNOTSUPP;
+			goto free_soc_private;
+		}
+		led_node = of_parse_phandle(of_node, "leds", 0);
+		rc = of_property_read_u32(led_node, "led-max-microamp",
+			&fctrl->pipa_torch_max_ua);
+		of_node_put(led_node);
+		if (rc || !fctrl->pipa_torch_max_ua) {
+			rc = -EINVAL;
+			goto free_soc_private;
+		}
+		fctrl->pipa_led = lcdev_to_flcdev(led);
+		fctrl->flash_num_sources = 1;
+		fctrl->torch_num_sources = 1;
+		priv->flash_max_current[0] = fctrl->pipa_led->brightness.max / 1000;
+		priv->flash_max_duration[0] = fctrl->pipa_led->timeout.max / 1000;
+		priv->torch_max_current[0] = fctrl->pipa_torch_max_ua / 1000;
+	}
+
 	rc = cam_soc_util_get_dt_properties(soc_info);
 	if (rc) {
 		CAM_ERR(CAM_FLASH, "Get_dt_properties failed rc %d", rc);
