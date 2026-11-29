@@ -283,10 +283,10 @@ static struct v4l2_file_operations g_cam_fops = {
 static void cam_v4l2_event_queue_notify_error(const struct v4l2_event *old,
 	struct v4l2_event *new)
 {
-	struct cam_req_mgr_message *ev_header;
+	struct cam_pipa_event_wire *ev_header;
 
 	ev_header = CAM_REQ_MGR_GET_PAYLOAD_PTR((*old),
-		struct cam_req_mgr_message);
+		struct cam_pipa_event_wire);
 
 	switch (old->id) {
 	case V4L_EVENT_CAM_REQ_MGR_SOF:
@@ -317,22 +317,12 @@ static void cam_v4l2_event_queue_notify_error(const struct v4l2_event *old,
 		break;
 	case V4L_EVENT_CAM_REQ_MGR_ERROR:
 		CAM_ERR_RATE_LIMIT(CAM_CRM,
-			"Failed to notify ERROR Sess %X ReqId %d Link %X Type %d ERR_code: %u",
+			"Failed to notify ERROR Sess %X ReqId %d Link %X Type %d resource_size: %llu",
 			ev_header->session_hdl,
 			ev_header->u.err_msg.request_id,
 			ev_header->u.err_msg.link_hdl,
 			ev_header->u.err_msg.error_type,
-			ev_header->u.err_msg.error_code);
-		break;
-	case V4L_EVENT_CAM_REQ_MGR_NODE_EVENT:
-		CAM_ERR_RATE_LIMIT(CAM_CRM,
-			"Failed to notify node event. Sess 0x%x ReqId %d Lnk 0x%x dev_hdl: %d evt_type: %u evt_cause: %u",
-			ev_header->session_hdl,
-			ev_header->u.node_msg.request_id,
-			ev_header->u.node_msg.link_hdl,
-			ev_header->u.node_msg.device_hdl,
-			ev_header->u.node_msg.event_type,
-			ev_header->u.node_msg.event_cause);
+			ev_header->u.err_msg.resource_size);
 		break;
 	default:
 		CAM_ERR(CAM_CRM, "Failed to notify crm event id %d",
@@ -908,8 +898,9 @@ int cam_req_mgr_notify_message(struct cam_req_mgr_message *msg,
 	uint32_t id,
 	uint32_t type)
 {
-	struct v4l2_event event;
-	struct cam_req_mgr_message *ev_header;
+	struct v4l2_event event = {0};
+	struct cam_pipa_event_wire wire;
+	int rc;
 
 	if (!msg)
 		return -EINVAL;
@@ -920,12 +911,13 @@ int cam_req_mgr_notify_message(struct cam_req_mgr_message *msg,
 
 	if (id == V4L_EVENT_CAM_REQ_MGR_PF_ERROR)
 		cam_req_mgr_dump_linked_devices_on_err(msg->u.pf_err_msg.link_hdl);
+	rc = cam_pipa_encode_event(msg, id, &wire);
+	if (rc)
+		return rc;
 
 	event.id = id;
 	event.type = type;
-	ev_header = CAM_REQ_MGR_GET_PAYLOAD_PTR(event,
-		struct cam_req_mgr_message);
-	memcpy(ev_header, msg, sizeof(struct cam_req_mgr_message));
+	memcpy(event.u.data, &wire, sizeof(wire));
 	v4l2_event_queue(g_dev.video, &event);
 
 	return 0;

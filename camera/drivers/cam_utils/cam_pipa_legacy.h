@@ -14,6 +14,56 @@
 #include <media/cam_req_mgr.h>
 #include <media/cam_isp.h>
 
+struct cam_pipa_error_wire {
+	__u32 error_type;
+	__u32 request_id;
+	__s32 device_hdl;
+	__s32 link_hdl;
+	__u64 resource_size;
+};
+
+struct cam_pipa_event_wire {
+	__s32 session_hdl;
+	__s32 reserved;
+	union {
+		struct cam_pipa_error_wire err_msg;
+		struct cam_req_mgr_frame_msg frame_msg;
+		struct cam_req_mgr_custom_msg custom_msg;
+	} u;
+};
+
+static inline int cam_pipa_encode_event(const struct cam_req_mgr_message *info,
+	__u32 id, struct cam_pipa_event_wire *wire)
+{
+	memset(wire, 0, sizeof(*wire));
+	wire->session_hdl = info->session_hdl;
+	switch (id) {
+	case V4L_EVENT_CAM_REQ_MGR_SOF:
+	case V4L_EVENT_CAM_REQ_MGR_SOF_BOOT_TS:
+		wire->u.frame_msg = info->u.frame_msg;
+		wire->u.frame_msg.reserved = 0;
+		break;
+	case V4L_EVENT_CAM_REQ_MGR_ERROR:
+		wire->u.err_msg.error_type = info->u.err_msg.error_type;
+		wire->u.err_msg.request_id = info->u.err_msg.request_id;
+		wire->u.err_msg.device_hdl = info->u.err_msg.device_hdl;
+		wire->u.err_msg.link_hdl = info->u.err_msg.link_hdl;
+		wire->u.err_msg.resource_size = info->u.err_msg.resource_size;
+		break;
+	case V4L_EVENT_CAM_REQ_MGR_CUSTOM_EVT:
+		wire->u.custom_msg.custom_type = info->u.custom_msg.custom_type;
+		wire->u.custom_msg.request_id = info->u.custom_msg.request_id;
+		wire->u.custom_msg.frame_id = info->u.custom_msg.frame_id;
+		wire->u.custom_msg.timestamp = info->u.custom_msg.timestamp;
+		wire->u.custom_msg.link_hdl = info->u.custom_msg.link_hdl;
+		wire->u.custom_msg.custom_data = info->u.custom_msg.custom_data;
+		break;
+	default:
+		return -EOPNOTSUPP;
+	}
+	return 0;
+}
+
 struct cam_pipa_isp_cap_wire {
 	struct cam_iommu_handle device_iommu;
 	struct cam_iommu_handle cdm_iommu;
