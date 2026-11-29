@@ -6602,6 +6602,14 @@ static int cam_icp_process_stream_settings(
 		map_cmd->mem_map_region_sets_flex[i].start_addr = (uint32_t)iova +
 			(cmd_mem_regions->map_info_array_flex[i].offset);
 		map_cmd->mem_map_region_sets_flex[i].len = (uint32_t) len;
+		CAM_INFO(CAM_ICP,
+			"pipa-fw-map op=%s ctx=%u fw=%u handle=%x iova=%llx backing=%zu offset=%u requested=%u",
+			map_unmap ? "map" : "unmap", ctx_data->ctx_id,
+			ctx_data->fw_handle,
+			cmd_mem_regions->map_info_array_flex[i].mem_handle,
+			(unsigned long long)iova, len,
+			cmd_mem_regions->map_info_array_flex[i].offset,
+			cmd_mem_regions->map_info_array_flex[i].size);
 
 		CAM_DBG(CAM_ICP, "%s: Region %u mem_handle %d iova %pK len %u",
 			ctx_data->ctx_id_string, (i+1),
