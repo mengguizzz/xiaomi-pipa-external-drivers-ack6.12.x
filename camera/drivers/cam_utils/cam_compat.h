@@ -20,7 +20,9 @@
 #if KERNEL_VERSION(6, 1, 0) > LINUX_VERSION_CODE
 #include <linux/dma-iommu.h>
 #endif
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
 #include <soc/qcom/of_common.h>
+#endif
 #include <linux/spi/spi.h>
 
 #include "cam_csiphy_dev.h"
@@ -31,7 +33,8 @@
 #include <smmu-proxy/linux/qti-smmu-proxy.h>
 #endif
 
-#if KERNEL_VERSION(6, 0, 0) <= LINUX_VERSION_CODE
+#if KERNEL_VERSION(6, 0, 0) <= LINUX_VERSION_CODE && \
+	LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
 #include <linux/qcom-dma-mapping.h>
 #endif
 
@@ -111,7 +114,23 @@ bool cam_is_mink_api_available(void);
 void cam_free_clear(const void *);
 void cam_check_iommu_faults(struct iommu_domain *domain,
 	struct cam_smmu_pf_info *pf_info);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+static inline int cam_get_ddr_type(void)
+{
+	struct device_node *memory;
+	u32 type;
+	int rc;
+
+	memory = of_find_node_by_type(NULL, "memory");
+	if (!memory)
+		return -ENOENT;
+	rc = of_property_read_u32(memory, "ddr_device_type", &type);
+	of_node_put(memory);
+	return rc ? rc : (int)type;
+}
+#else
 static inline int cam_get_ddr_type(void) { return of_fdt_get_ddrtype(); }
+#endif
 int cam_compat_util_get_dmabuf_va(struct dma_buf *dmabuf, uintptr_t *vaddr);
 void cam_compat_util_put_dmabuf_va(struct dma_buf *dmabuf, void *vaddr);
 struct sg_table *cam_compat_dmabuf_map_attach(
