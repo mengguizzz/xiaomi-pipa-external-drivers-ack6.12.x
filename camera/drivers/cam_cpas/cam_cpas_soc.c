@@ -9,6 +9,7 @@
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/platform_device.h>
+#include <linux/pm_runtime.h>
 #include <linux/slab.h>
 
 #include <dt-bindings/msm-camera.h>
@@ -1966,6 +1967,15 @@ int cam_cpas_soc_init_resources(struct cam_hw_soc_info *soc_info,
 		rc = 0;
 	}
 
+	/* ACK exposes Titan GDSC as a genpd, not a regulator supply. */
+	if (soc_info->dev->pm_domain) {
+		rc = devm_pm_runtime_enable(soc_info->dev);
+		if (rc) {
+			cam_soc_util_put_reset_resource(soc_info);
+			goto release_res;
+		}
+	}
+
 	return rc;
 
 release_res:
@@ -2024,10 +2034,18 @@ int cam_cpas_soc_enable_resources(struct cam_hw_soc_info *soc_info,
 	/* set this everytime in order to support debugfs to disable clk drv between runs */
 	soc_info->is_clk_drv_en = soc_private->enable_cam_clk_drv;
 
+	if (soc_info->dev->pm_domain) {
+		rc = pm_runtime_resume_and_get(soc_info->dev);
+		if (rc < 0)
+			return rc;
+	}
+
 	rc = cam_soc_util_enable_platform_resource(soc_info, CAM_CLK_SW_CLIENT_IDX, true,
 		default_level, true);
 	if (rc) {
 		CAM_ERR(CAM_CPAS, "enable platform resource failed, rc=%d", rc);
+		if (soc_info->dev->pm_domain)
+			pm_runtime_put_sync(soc_info->dev);
 	} else {
 		CAM_INFO(CAM_CPAS, "CPAS enable platform resource successfully");
 	}
@@ -2046,6 +2064,12 @@ int cam_cpas_soc_disable_resources(struct cam_hw_soc_info *soc_info,
 		CAM_ERR(CAM_CPAS, "disable platform failed, rc=%d", rc);
 	} else {
 		CAM_INFO(CAM_CPAS, "CPAS disable platform resource successfully");
+		if (soc_info->dev->pm_domain) {
+			int pm_rc = pm_runtime_put_sync(soc_info->dev);
+
+			if (pm_rc < 0)
+				rc = pm_rc;
+		}
 	}
 
 	return rc;
