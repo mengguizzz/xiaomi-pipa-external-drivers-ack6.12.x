@@ -5310,7 +5310,12 @@ int cam_cpas_hw_probe(struct platform_device *pdev,
 		goto disable_soc_res;
 
 
-	rc = cam_get_subpart_info(&soc_private->part_info, CAM_CPAS_CAMERA_INSTANCES);
+	/* Older Titan tables have no subpart fuse map. Only query a map that
+	 * the selected hardware description actually knows how to interpret.
+	 */
+	if (cpas_core->cam_subpart_info)
+		rc = cam_get_subpart_info(&soc_private->part_info,
+			CAM_CPAS_CAMERA_INSTANCES);
 	if (rc) {
 #ifndef CONFIG_ARCH_QTI_VM
 		CAM_ERR(CAM_CPAS, "Failed to get subpart_info, rc = %d", rc);
