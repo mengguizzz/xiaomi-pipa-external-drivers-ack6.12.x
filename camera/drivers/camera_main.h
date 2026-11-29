@@ -121,7 +121,7 @@ static struct platform_driver *const cam_component_platform_drivers[] = {
 	&cam_ois_platform_driver,
 	&cam_tpg_driver,
 #if IS_REACHABLE(CONFIG_LEDS_QPNP_FLASH_V2) || \
-	IS_REACHABLE(CONFIG_LEDS_QTI_FLASH)
+	IS_REACHABLE(CONFIG_LEDS_QTI_FLASH) || IS_REACHABLE(CONFIG_LEDS_QCOM_FLASH)
 	&cam_flash_platform_driver,
 #endif
 #endif
