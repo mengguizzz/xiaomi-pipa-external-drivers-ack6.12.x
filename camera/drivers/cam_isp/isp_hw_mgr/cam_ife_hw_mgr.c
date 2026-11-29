@@ -12,6 +12,7 @@
 #include <media/cam_isp.h>
 
 #include "cam_compat.h"
+#include "cam_pipa_legacy.h"
 #include "cam_smmu_api.h"
 #include "cam_req_mgr_workq.h"
 #include "cam_isp_hw_mgr_intf.h"
@@ -1006,6 +1007,7 @@ static int cam_ife_mgr_get_hw_caps(void *hw_mgr_priv, void *hw_caps_args)
 	struct cam_ife_hw_mgr             *hw_mgr = hw_mgr_priv;
 	struct cam_query_cap_cmd          *query = hw_caps_args;
 	struct cam_isp_query_cap_cmd       query_isp;
+	struct cam_pipa_isp_cap_wire       wire;
 	struct cam_isp_dev_cap_info       *ife_full_hw_info = NULL;
 	struct cam_isp_dev_cap_info       *ife_lite_hw_info = NULL;
 	struct cam_isp_dev_cap_info       *csid_full_hw_info = NULL;
@@ -1014,19 +1016,15 @@ static int cam_ife_mgr_get_hw_caps(void *hw_mgr_priv, void *hw_caps_args)
 
 	CAM_DBG(CAM_ISP, "enter");
 
-	if (sizeof(struct cam_isp_query_cap_cmd) != query->size) {
+	if (sizeof(wire) != query->size) {
 		CAM_ERR(CAM_ISP,
 			"Input query cap size:%u does not match expected query cap size: %u",
-			query->size, sizeof(struct cam_isp_query_cap_cmd));
+			query->size, sizeof(wire));
 		return -EFAULT;
 	}
 
-	if (copy_from_user(&query_isp,
-		u64_to_user_ptr(query->caps_handle),
-		sizeof(struct cam_isp_query_cap_cmd))) {
-		rc = -EFAULT;
-		return rc;
-	}
+	/* This is an output-only capability buffer. Build native state locally. */
+	memset(&query_isp, 0, sizeof(query_isp));
 
 	query_isp.device_iommu.non_secure = hw_mgr->mgr_common.img_iommu_hdl;
 	query_isp.device_iommu.secure = hw_mgr->mgr_common.img_iommu_hdl_secure;
@@ -1128,8 +1126,11 @@ static int cam_ife_mgr_get_hw_caps(void *hw_mgr_priv, void *hw_caps_args)
 		}
 	}
 
+	rc = cam_pipa_encode_isp_caps(&query_isp, &wire);
+	if (rc)
+		return rc;
 	if (copy_to_user(u64_to_user_ptr(query->caps_handle),
-		&query_isp, sizeof(struct cam_isp_query_cap_cmd)))
+		&wire, sizeof(wire)))
 		rc = -EFAULT;
 
 	CAM_DBG(CAM_ISP, "exit rc :%d", rc);

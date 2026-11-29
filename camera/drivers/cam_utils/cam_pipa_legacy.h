@@ -12,6 +12,42 @@
 #endif
 #include <media/cam_sensor.h>
 #include <media/cam_req_mgr.h>
+#include <media/cam_isp.h>
+
+struct cam_pipa_isp_cap_wire {
+	struct cam_iommu_handle device_iommu;
+	struct cam_iommu_handle cdm_iommu;
+	__s32 num_dev;
+	__u32 reserved;
+	struct cam_isp_dev_cap_info dev_caps[5];
+};
+
+static inline int cam_pipa_encode_isp_caps(const struct cam_isp_query_cap_cmd *info,
+	struct cam_pipa_isp_cap_wire *wire)
+{
+	int i;
+	unsigned int j;
+
+	if (info->num_dev < 0 || info->num_dev > CAM_ISP_HW_MAX)
+		return -EOVERFLOW;
+	memset(wire, 0, sizeof(*wire));
+	wire->device_iommu = info->device_iommu;
+	wire->cdm_iommu = info->cdm_iommu;
+	/* Legacy pipa reports individual full IFEs, not grouped IFE/CSID
+	 * capabilities with num_hw in a formerly reserved field.
+	 */
+	for (i = 0; i < info->num_dev; i++) {
+		if (info->dev_caps[i].hw_type != CAM_ISP_HW_IFE)
+			continue;
+		if (info->dev_caps[i].num_hw > 5U - (unsigned int)wire->num_dev)
+			return -EOVERFLOW;
+		for (j = 0; j < info->dev_caps[i].num_hw; j++) {
+			wire->dev_caps[wire->num_dev] = info->dev_caps[i];
+			wire->dev_caps[wire->num_dev++].num_hw = 0;
+		}
+	}
+	return wire->num_dev ? 0 : -ENODEV;
+}
 
 struct cam_pipa_link_v2_wire {
 	__s32 session_hdl;
