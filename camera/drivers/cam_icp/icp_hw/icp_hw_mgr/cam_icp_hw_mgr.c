@@ -3258,17 +3258,28 @@ static int cam_icp_mgr_trigger_recovery(struct cam_icp_hw_mgr *hw_mgr)
 	}
 
 	atomic_set(&hw_mgr->recovery, 1);
-	cam_icp_mgr_dev_get_gdsc_control(hw_mgr);
-
-	sfr_buffer = (struct sfr_buf *)hw_mgr->hfi_mem.sfr_buf.kva;
-	CAM_WARN(CAM_ICP, "[%s] hw_mgr[%u] SFR:%s", hw_mgr->hw_mgr_name,
-		hw_mgr->hw_mgr_id, sfr_buffer->msg);
-
-	cam_icp_dump_debug_info(hw_mgr, false);
 	cam_icp_mgr_dump_active_req_info(hw_mgr);
 
 	/* Find any active context and notify userspace of system failure */
 	mutex_lock(&hw_mgr->hw_mgr_mutex);
+	/* Failed acquire/close may have freed firmware before this queued task. */
+	if (!hw_mgr->icp_booted || !hw_mgr->hfi_init_done) {
+		CAM_WARN(CAM_ICP, "[%s] Skip stale recovery: booted=%d hfi=%d",
+			hw_mgr->hw_mgr_name, hw_mgr->icp_booted,
+			hw_mgr->hfi_init_done);
+		atomic_set(&hw_mgr->recovery, 0);
+		mutex_unlock(&hw_mgr->hw_mgr_mutex);
+		return -ESHUTDOWN;
+	}
+
+	cam_icp_mgr_dev_get_gdsc_control(hw_mgr);
+	cam_icp_dump_debug_info(hw_mgr, false);
+
+	sfr_buffer = (struct sfr_buf *)hw_mgr->hfi_mem.sfr_buf.kva;
+	if (sfr_buffer)
+		CAM_WARN(CAM_ICP, "[%s] hw_mgr[%u] SFR:%s", hw_mgr->hw_mgr_name,
+			hw_mgr->hw_mgr_id, sfr_buffer->msg);
+
 	list_for_each_entry(ctx_data, &hw_mgr->active_ctx_info.active_ctx_list, list) {
 		mutex_lock(&hw_mgr->ctx_mutex[ctx_data->ctx_id]);
 		if (ctx_data->state != CAM_CTX_ACQUIRED) {
