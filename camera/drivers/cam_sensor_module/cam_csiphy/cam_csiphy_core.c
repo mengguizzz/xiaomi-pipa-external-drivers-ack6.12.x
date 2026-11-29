@@ -10,6 +10,7 @@
 
 #include "cam_compat.h"
 #include "cam_csiphy_core.h"
+#include "cam_pipa_legacy.h"
 #include "cam_csiphy_dev.h"
 #include "cam_csiphy_soc.h"
 #include "cam_common_util.h"
@@ -989,8 +990,12 @@ static int __cam_csiphy_parse_lane_info_cmd_buf(
 		return rc;
 	}
 
-	cmd_buf = (uint32_t *)generic_ptr;
-	cmd_buf += cmd_desc->offset / 4;
+	if (cmd_desc->offset > len || (cmd_desc->offset & 3) ||
+		cmd_desc->length > len - cmd_desc->offset) {
+		cam_mem_put_cpu_buf(cmd_desc->mem_handle);
+		return -EINVAL;
+	}
+	cmd_buf = (uint32_t *)(generic_ptr + cmd_desc->offset);
 	index = cam_csiphy_get_instance_offset(csiphy_dev, dev_handle);
 	if (index < 0 || index >= csiphy_dev->session_max_device_support) {
 		CAM_ERR(CAM_CSIPHY, "index in invalid: %d", index);
@@ -1001,7 +1006,8 @@ static int __cam_csiphy_parse_lane_info_cmd_buf(
 	if (cmd_desc->meta_data == CAM_CSIPHY_PACKET_META_LANE_INFO_V2) {
 		struct cam_csiphy_info_v2 *cam_cmd_csiphy_info_v2 = NULL;
 
-		if ((len < sizeof(struct cam_csiphy_info_v2)) ||
+		if (cmd_desc->length < sizeof(struct cam_csiphy_info_v2) ||
+			(len < sizeof(struct cam_csiphy_info_v2)) ||
 			(cmd_desc->offset > (len - sizeof(struct cam_csiphy_info_v2)))) {
 			CAM_ERR(CAM_CSIPHY,
 				"Not enough buffer provided for cam_csiphy_info");
@@ -1051,10 +1057,12 @@ static int __cam_csiphy_parse_lane_info_cmd_buf(
 					cam_cmd_csiphy_info_v2->params[1];
 		}
 	} else if (cmd_desc->meta_data == CAM_CSIPHY_PACKET_META_LANE_INFO) {
-		struct cam_csiphy_info *cam_cmd_csiphy_info = NULL;
+		struct cam_csiphy_info decoded;
+		struct cam_csiphy_info *cam_cmd_csiphy_info = &decoded;
+		uint8_t phase;
 
-		if ((len < sizeof(struct cam_csiphy_info)) ||
-			(cmd_desc->offset > (len - sizeof(struct cam_csiphy_info)))) {
+		if (cmd_desc->offset > len || cmd_desc->length > len - cmd_desc->offset ||
+			cmd_desc->length < sizeof(struct cam_pipa_csiphy_wire)) {
 			CAM_ERR(CAM_CSIPHY,
 				"Not enough buffer provided for cam_csiphy_info");
 			rc = -EINVAL;
@@ -1062,7 +1070,13 @@ static int __cam_csiphy_parse_lane_info_cmd_buf(
 			return rc;
 		}
 
-		cam_cmd_csiphy_info = (struct cam_csiphy_info *)cmd_buf;
+		rc = cam_pipa_decode_csiphy(cmd_buf, cmd_desc->length, &decoded, &phase);
+		if (rc) {
+			cam_mem_put_cpu_buf(cmd_desc->mem_handle);
+			return rc;
+		}
+		csiphy_dev->csiphy_info[index].csiphy_3phase = phase;
+		g_phy_data[csiphy_dev->soc_info.index].is_3phase = phase;
 		rc = cam_csiphy_sanitize_lane_cnt(csiphy_dev, index,
 			cam_cmd_csiphy_info->lane_cnt);
 		if (rc) {
@@ -2033,15 +2047,21 @@ static int32_t cam_csiphy_external_cmd(struct csiphy_device *csiphy_dev,
 	struct cam_config_dev_cmd *p_submit_cmd)
 {
 	struct cam_csiphy_info cam_cmd_csiphy_info;
+	struct cam_pipa_csiphy_wire wire;
+	uint8_t phase;
 	int32_t rc = 0;
 	int32_t  index = -1;
 
-	if (copy_from_user(&cam_cmd_csiphy_info,
+	if (copy_from_user(&wire,
 		u64_to_user_ptr(p_submit_cmd->packet_handle),
-		sizeof(struct cam_csiphy_info))) {
+		sizeof(wire))) {
 		CAM_ERR(CAM_CSIPHY, "failed to copy cam_csiphy_info\n");
 		rc = -EFAULT;
 	} else {
+		rc = cam_pipa_decode_csiphy(&wire, sizeof(wire),
+			&cam_cmd_csiphy_info, &phase);
+		if (rc)
+			return rc;
 		index = cam_csiphy_get_instance_offset(csiphy_dev,
 			p_submit_cmd->dev_handle);
 		if (index < 0 ||
@@ -2050,6 +2070,8 @@ static int32_t cam_csiphy_external_cmd(struct csiphy_device *csiphy_dev,
 			return -EINVAL;
 		}
 
+		csiphy_dev->csiphy_info[index].csiphy_3phase = phase;
+		g_phy_data[csiphy_dev->soc_info.index].is_3phase = phase;
 		csiphy_dev->csiphy_info[index].lane_cnt =
 			cam_cmd_csiphy_info.lane_cnt;
 		csiphy_dev->csiphy_info[index].lane_assign =
@@ -2611,8 +2633,9 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 		rc = copy_from_user(&csiphy_acq_dev,
 			u64_to_user_ptr(cmd->handle),
 			sizeof(csiphy_acq_dev));
-		if (rc < 0) {
+		if (rc) {
 			CAM_ERR(CAM_CSIPHY, "Failed copying from User");
+			rc = -EFAULT;
 			goto release_mutex;
 		}
 
@@ -2623,6 +2646,15 @@ int32_t cam_csiphy_core_cfg(void *phy_dev,
 			sizeof(csiphy_acq_params))) {
 			CAM_ERR(CAM_CSIPHY,
 				"Failed copying from User");
+			rc = -EFAULT;
+			goto release_mutex;
+		}
+		/* In the legacy eight-byte acquire payload, bytes4..7 are reserved.
+		 * Phase is supplied later in the lane-info packet, not at acquire.
+		 */
+		if (csiphy_acq_params.combo_mode || csiphy_acq_params.cphy_dphy_combo_mode ||
+			csiphy_acq_params.csiphy_3phase || csiphy_acq_params.reserve) {
+			rc = -EOPNOTSUPP;
 			goto release_mutex;
 		}
 

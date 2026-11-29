@@ -8,6 +8,7 @@
 
 #include "cam_sensor_cmn_header.h"
 #include "cam_flash_core.h"
+#include "cam_pipa_legacy.h"
 #include "cam_res_mgr_api.h"
 #include "cam_common_util.h"
 #include "cam_packet_util.h"
@@ -1310,6 +1311,7 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 	struct cam_flash_init *cam_flash_info = NULL;
 	struct cam_flash_set_rer *flash_rer_info = NULL;
 	struct cam_flash_set_on_off *flash_operation_info = NULL;
+	struct cam_flash_set_on_off decoded_flash;
 	struct cam_flash_query_curr *flash_query_info = NULL;
 	struct cam_flash_frame_setting *flash_data = NULL;
 	struct cam_flash_private_soc *soc_private = NULL;
@@ -1394,7 +1396,13 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 			cam_mem_put_cpu_buf(cmd_desc->mem_handle);
 			goto end;
 		}
-		remain_len = len_of_buffer - cmd_desc->offset;
+		if (cmd_desc->length < sizeof(struct common_header) ||
+			cmd_desc->length > len_of_buffer - cmd_desc->offset) {
+			rc = -EINVAL;
+			cam_mem_put_cpu_buf(cmd_desc->mem_handle);
+			goto end;
+		}
+		remain_len = cmd_desc->length;
 		cmd_buf = (uint32_t *)((uint8_t *)cmd_buf_ptr +
 			cmd_desc->offset);
 		cam_flash_info = (struct cam_flash_init *)cmd_buf;
@@ -1418,14 +1426,16 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 			CAM_INFO(CAM_FLASH, "INIT_FIRE Operation for dev_hdl: 0x%x",
 				fctrl->bridge_intf.device_hdl);
 
-			if (remain_len < sizeof(struct cam_flash_set_on_off)) {
+			if (remain_len < sizeof(struct cam_pipa_flash_wire)) {
 				CAM_ERR(CAM_FLASH, "Not enough buffer");
 				rc = -EINVAL;
 				break;
 			}
 
-			flash_operation_info =
-				(struct cam_flash_set_on_off *) cmd_buf;
+			rc = cam_pipa_decode_flash(cmd_buf, remain_len, &decoded_flash);
+			if (rc)
+				break;
+			flash_operation_info = &decoded_flash;
 			if (!flash_operation_info) {
 				CAM_ERR(CAM_FLASH,
 					"flash_operation_info Null");
@@ -1500,7 +1510,13 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 			rc = -EINVAL;
 			goto end;
 		}
-		remain_len = len_of_buffer - cmd_desc->offset;
+		if (cmd_desc->length < sizeof(struct common_header) ||
+			cmd_desc->length > len_of_buffer - cmd_desc->offset) {
+			rc = -EINVAL;
+			cam_mem_put_cpu_buf(cmd_desc->mem_handle);
+			goto end;
+		}
+		remain_len = cmd_desc->length;
 
 		cmd_buf = (uint32_t *)((uint8_t *)cmd_buf_ptr +
 			cmd_desc->offset);
@@ -1520,14 +1536,16 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 				rc = -EINVAL;
 				break;
 			}
-			if (remain_len < sizeof(struct cam_flash_set_on_off)) {
+			if (remain_len < sizeof(struct cam_pipa_flash_wire)) {
 				CAM_ERR(CAM_FLASH, "Not enough buffer");
 				rc = -EINVAL;
 				break;
 			}
 
-			flash_operation_info =
-				(struct cam_flash_set_on_off *) cmd_buf;
+			rc = cam_pipa_decode_flash(cmd_buf, remain_len, &decoded_flash);
+			if (rc)
+				break;
+			flash_operation_info = &decoded_flash;
 			if (!flash_operation_info) {
 				CAM_ERR(CAM_FLASH,
 					"flash_operation_info Null");
@@ -1598,7 +1616,13 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 			cam_mem_put_cpu_buf(cmd_desc->mem_handle);
 			goto end;
 		}
-		remain_len = len_of_buffer - cmd_desc->offset;
+		if (cmd_desc->length < sizeof(struct common_header) ||
+			cmd_desc->length > len_of_buffer - cmd_desc->offset) {
+			rc = -EINVAL;
+			cam_mem_put_cpu_buf(cmd_desc->mem_handle);
+			goto end;
+		}
+		remain_len = cmd_desc->length;
 		cmd_buf = (uint32_t *)((uint8_t *)cmd_buf_ptr +
 			cmd_desc->offset);
 		cmn_hdr = (struct common_header *)cmd_buf;
@@ -1606,13 +1630,15 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 		switch (cmn_hdr->cmd_type) {
 		case CAMERA_SENSOR_FLASH_CMD_TYPE_WIDGET: {
 			CAM_DBG(CAM_FLASH, "Widget Flash Operation");
-			if (remain_len < sizeof(struct cam_flash_set_on_off)) {
+			if (remain_len < sizeof(struct cam_pipa_flash_wire)) {
 				CAM_ERR(CAM_FLASH, "Not enough buffer");
 				rc = -EINVAL;
 				break;
 			}
-			flash_operation_info =
-				(struct cam_flash_set_on_off *) cmd_buf;
+			rc = cam_pipa_decode_flash(cmd_buf, remain_len, &decoded_flash);
+			if (rc)
+				break;
+			flash_operation_info = &decoded_flash;
 			if (!flash_operation_info) {
 				CAM_ERR(CAM_FLASH,
 					"flash_operation_info Null");

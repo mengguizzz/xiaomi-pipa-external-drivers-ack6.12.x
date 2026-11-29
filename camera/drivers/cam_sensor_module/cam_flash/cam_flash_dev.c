@@ -9,6 +9,7 @@
 #include "cam_req_mgr_dev.h"
 #include "cam_flash_soc.h"
 #include "cam_flash_core.h"
+#include "cam_pipa_legacy.h"
 #include "cam_common_util.h"
 #include "camera_main.h"
 #include "cam_mem_mgr_api.h"
@@ -140,7 +141,7 @@ static int32_t cam_flash_driver_cmd(struct cam_flash_ctrl *fctrl,
 		break;
 	}
 	case CAM_QUERY_CAP: {
-		struct cam_flash_query_cap_info flash_cap = {0};
+		struct cam_pipa_flash_cap_wire flash_cap = {0};
 
 		CAM_DBG(CAM_FLASH, "CAM_QUERY_CAP");
 		flash_cap.slot_info = fctrl->soc_info.index;
@@ -156,7 +157,7 @@ static int32_t cam_flash_driver_cmd(struct cam_flash_ctrl *fctrl,
 				soc_private->torch_max_current[i];
 
 		if (copy_to_user(u64_to_user_ptr(cmd->handle),
-			&flash_cap, sizeof(struct cam_flash_query_cap_info))) {
+			&flash_cap, sizeof(flash_cap))) {
 			CAM_ERR(CAM_FLASH, "Failed Copy to User");
 			rc = -EFAULT;
 			goto release_mutex;
