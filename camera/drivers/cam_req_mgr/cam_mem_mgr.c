@@ -1017,7 +1017,9 @@ static int cam_mem_util_get_dma_buf(size_t len,
 #ifndef CONFIG_ARCH_QTI_VM
 	bool use_cached_heap = false;
 #endif
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
 	struct mem_buf_lend_kernel_arg arg;
+#endif
 	int vmids[CAM_MAX_VMIDS];
 	int perms[CAM_MAX_VMIDS];
 	int num_vmids = 0;
@@ -1206,6 +1208,11 @@ static int cam_mem_util_get_dma_buf(size_t len,
 			goto end;
 		}
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+		/* Do not pretend a protected allocation was lent securely. */
+		rc = -EOPNOTSUPP;
+		goto end;
+#else
 		arg.nr_acl_entries = num_vmids;
 		arg.vmids = vmids;
 		arg.perms = perms;
@@ -1217,6 +1224,7 @@ static int cam_mem_util_get_dma_buf(size_t len,
 				rc, *buf, vmids[0], vmids[1], vmids[2]);
 			goto end;
 		}
+#endif
 	}
 
 	CAM_DBG(CAM_MEM, "Allocate success, len=%zu, *buf=%pK, i_ino=%lu", len, *buf, *i_ino);

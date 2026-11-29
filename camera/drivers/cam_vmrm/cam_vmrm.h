@@ -4,7 +4,9 @@
  */
 
 #include "cam_soc_util.h"
+#if IS_ENABLED(CONFIG_SPECTRA_VMRM)
 #include "cam_vmrm_gh_wrapper.h"
+#endif
 #include "cam_vmrm_msg_handler.h"
 #include "cam_inter_vm_comms.h"
 #include "cam_qrtr_comms.h"

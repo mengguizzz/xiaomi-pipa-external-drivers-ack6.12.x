@@ -9,8 +9,10 @@
 #include <linux/of_address.h>
 #include <linux/slab.h>
 
-#include <soc/qcom/socinfo.h>
 #include "cam_compat.h"
+#if KERNEL_VERSION(6, 12, 0) > LINUX_VERSION_CODE
+#include <soc/qcom/socinfo.h>
+#endif
 #include "cam_debug_util.h"
 #include "cam_cpas_api.h"
 #include "camera_main.h"
@@ -883,7 +885,13 @@ bool cam_secure_get_vfe_fd_port_config(void)
 #endif
 }
 
-#if KERNEL_VERSION(5, 10, 0) <= LINUX_VERSION_CODE
+#if KERNEL_VERSION(6, 12, 0) <= LINUX_VERSION_CODE
+int cam_get_subpart_info(uint32_t *part_info, uint32_t max_num_cam)
+{
+	/* ACK has no Qualcomm downstream camera subpart fuse API. */
+	return -EOPNOTSUPP;
+}
+#elif KERNEL_VERSION(5, 10, 0) <= LINUX_VERSION_CODE
 int cam_get_subpart_info(uint32_t *part_info, uint32_t max_num_cam)
 {
 	int rc = 0;
