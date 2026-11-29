@@ -1309,7 +1309,8 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 	struct cam_config_dev_cmd config;
 	struct cam_req_mgr_add_request add_req = {0};
 	struct cam_flash_init *cam_flash_info = NULL;
-	struct cam_flash_set_rer *flash_rer_info = NULL;
+	struct cam_flash_set_rer legacy_rer;
+	struct cam_flash_set_rer *flash_rer_info = &legacy_rer;
 	struct cam_flash_set_on_off *flash_operation_info = NULL;
 	struct cam_flash_set_on_off decoded_flash;
 	struct cam_flash_query_curr *flash_query_info = NULL;
@@ -1701,22 +1702,9 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 			break;
 		}
 		case CAMERA_SENSOR_FLASH_CMD_TYPE_RER: {
-			if (remain_len < sizeof(struct cam_flash_set_rer)) {
-				CAM_ERR(CAM_FLASH, "Not enough buffer");
-				rc = -EINVAL;
-				break;
-			}
-			flash_rer_info = (struct cam_flash_set_rer *)cmd_buf;
-			if (!flash_rer_info) {
-				CAM_ERR(CAM_FLASH,
-					"flash_rer_info Null");
-				rc = -EINVAL;
-				break;
-			}
-			if (flash_rer_info->count >
-				CAM_FLASH_MAX_LED_TRIGGERS) {
-				CAM_ERR(CAM_FLASH, "led count out of limit");
-				rc = -EINVAL;
+			rc = cam_pipa_decode_rer(cmd_buf, remain_len, flash_rer_info);
+			if (rc) {
+				CAM_ERR(CAM_FLASH, "Invalid legacy RER packet: %d", rc);
 				break;
 			}
 

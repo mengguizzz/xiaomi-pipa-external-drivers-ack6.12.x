@@ -150,6 +150,42 @@ struct cam_pipa_flash_wire {
 	__u32 led_current_ma[3];
 } __attribute__((packed));
 
+struct cam_pipa_rer_wire {
+	__u32 count;
+	__u8 opcode;
+	__u8 cmd_type;
+	__u16 num_iteration;
+	__u32 led_on_delay_ms;
+	__u32 led_off_delay_ms;
+	__u32 led_current_ma[3];
+} __attribute__((packed));
+
+static inline int cam_pipa_decode_rer(const void *data, size_t len,
+	struct cam_flash_set_rer *info)
+{
+	struct cam_pipa_rer_wire wire;
+	unsigned int i;
+
+	if (len < sizeof(wire))
+		return -EINVAL;
+	memcpy(&wire, data, sizeof(wire));
+	if (wire.count > CAM_FLASH_MAX_LED_TRIGGERS)
+		return -EINVAL;
+	/* Internal frame settings store delays in 16 bits. Never wrap them. */
+	if (wire.led_on_delay_ms > 65535 || wire.led_off_delay_ms > 65535)
+		return -ERANGE;
+	memset(info, 0, sizeof(*info));
+	info->count = wire.count;
+	info->opcode = wire.opcode;
+	info->cmd_type = wire.cmd_type;
+	info->num_iteration = wire.num_iteration;
+	info->led_on_delay_ms = wire.led_on_delay_ms;
+	info->led_off_delay_ms = wire.led_off_delay_ms;
+	for (i = 0; i < wire.count; i++)
+		info->led_current_ma[i] = wire.led_current_ma[i];
+	return 0;
+}
+
 struct cam_pipa_flash_cap_wire {
 	__u32 slot_info;
 	__u32 max_current_flash[3];
