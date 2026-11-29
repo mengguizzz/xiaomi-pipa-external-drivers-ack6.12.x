@@ -19,6 +19,7 @@
 #include <media/cam_defs.h>
 
 #include "cam_req_mgr_dev.h"
+#include "cam_pipa_legacy.h"
 #include "cam_req_mgr_util.h"
 #include "cam_req_mgr_core.h"
 #include "cam_subdev.h"
@@ -445,25 +446,30 @@ static long cam_private_ioctl(struct file *file, void *fh,
 
 	case CAM_REQ_MGR_LINK_V2: {
 		struct cam_req_mgr_ver_info ver_info;
+		struct cam_pipa_link_v2_wire wire;
 
-		if (k_ioctl->size != sizeof(ver_info.u.link_info_v2))
+		if (k_ioctl->size != sizeof(wire))
 			return -EINVAL;
 
-		if (copy_from_user(&ver_info.u.link_info_v2,
+		if (copy_from_user(&wire,
 			u64_to_user_ptr(k_ioctl->handle),
-			sizeof(struct cam_req_mgr_link_info_v2))) {
+			sizeof(wire))) {
 			return -EFAULT;
 		}
 
+		rc = cam_pipa_decode_link_v2(&wire, &ver_info);
+		if (rc)
+			return rc;
 		ver_info.version = VERSION_2;
 		rc = cam_req_mgr_link_v2(&ver_info);
-		if (!rc)
+		if (!rc) {
+			wire.link_hdl = ver_info.u.link_info_v2.link_hdl;
 			if (copy_to_user(
 				u64_to_user_ptr(k_ioctl->handle),
-				&ver_info.u.link_info_v2,
-				sizeof(struct cam_req_mgr_link_info_v2)))
+				&wire, sizeof(wire)))
 				rc = -EFAULT;
-			}
+		}
+		}
 		break;
 
 	case CAM_REQ_MGR_UNLINK: {
@@ -751,17 +757,21 @@ static long cam_private_ioctl(struct file *file, void *fh,
 		break;
 	case CAM_REQ_MGR_LINK_CONTROL: {
 		struct cam_req_mgr_link_control cmd;
+		struct cam_pipa_link_control_wire wire;
 
-		if (k_ioctl->size != sizeof(cmd))
+		if (k_ioctl->size != sizeof(wire))
 			return -EINVAL;
 
-		if (copy_from_user(&cmd,
+		if (copy_from_user(&wire,
 			u64_to_user_ptr(k_ioctl->handle),
-			sizeof(struct cam_req_mgr_link_control))) {
+			sizeof(wire))) {
 			rc = -EFAULT;
 			break;
 		}
 
+		rc = cam_pipa_decode_link_control(&wire, &cmd);
+		if (rc)
+			return rc;
 		rc = cam_req_mgr_link_control(&cmd);
 		if (rc)
 			rc = -EINVAL;

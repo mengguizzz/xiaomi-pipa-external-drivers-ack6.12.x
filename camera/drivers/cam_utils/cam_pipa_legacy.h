@@ -11,6 +11,50 @@
 #include <stddef.h>
 #endif
 #include <media/cam_sensor.h>
+#include <media/cam_req_mgr.h>
+
+struct cam_pipa_link_v2_wire {
+	__s32 session_hdl;
+	__u32 num_devices;
+	__s32 dev_hdls[182];
+	__s32 link_hdl;
+};
+
+struct cam_pipa_link_control_wire {
+	__s32 ops;
+	__s32 session_hdl;
+	__s32 num_links;
+	__s32 reserved;
+	__s32 link_hdls[2];
+};
+
+static inline int cam_pipa_decode_link_v2(const struct cam_pipa_link_v2_wire *wire,
+	struct cam_req_mgr_ver_info *info)
+{
+	if (!wire->num_devices || wire->num_devices > 182)
+		return -EINVAL;
+	memset(info, 0, sizeof(*info));
+	info->u.link_info_v2.session_hdl = wire->session_hdl;
+	info->u.link_info_v2.num_devices = wire->num_devices;
+	memcpy(info->u.link_info_v2.dev_hdls, wire->dev_hdls,
+		wire->num_devices * sizeof(wire->dev_hdls[0]));
+	info->u.link_info_v2.link_hdl = wire->link_hdl;
+	return 0;
+}
+
+static inline int cam_pipa_decode_link_control(
+	const struct cam_pipa_link_control_wire *wire,
+	struct cam_req_mgr_link_control *info)
+{
+	if (wire->num_links <= 0 || wire->num_links > 2)
+		return -EINVAL;
+	memset(info, 0, sizeof(*info));
+	info->ops = wire->ops;
+	info->session_hdl = wire->session_hdl;
+	info->num_links = wire->num_links;
+	memcpy(info->link_hdls, wire->link_hdls, sizeof(wire->link_hdls));
+	return 0;
+}
 
 struct cam_pipa_flash_wire {
 	__u32 count;
