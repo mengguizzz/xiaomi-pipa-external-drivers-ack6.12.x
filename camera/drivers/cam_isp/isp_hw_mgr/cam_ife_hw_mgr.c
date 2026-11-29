@@ -2592,6 +2592,10 @@ static int cam_ife_mgr_share_sof_qtimer_addr(struct cam_ife_hw_mgr_ctx *ctx)
 
 	/* Left resource is always the master */
 	hw_intf = csid_res->hw_res[0]->hw_intf;
+	/* CSID v1 / VFE top v3 do not implement shared SOF register addresses. */
+	if (g_ife_hw_mgr.csid_hw_caps[hw_intf->hw_idx].major_version < 2)
+		return 0;
+
 	sof_ts_addr.res_id = csid_res->res_id;
 	sof_ts_addr.get_addr = true;
 	rc = hw_intf->hw_ops.process_cmd(hw_intf->hw_priv,
