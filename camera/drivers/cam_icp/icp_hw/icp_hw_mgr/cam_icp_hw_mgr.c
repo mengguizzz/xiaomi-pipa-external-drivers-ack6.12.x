@@ -4131,6 +4131,13 @@ static int cam_icp_allocate_hfi_mem(struct cam_icp_hw_mgr *hw_mgr)
 			goto qtbl_alloc_failed;
 		}
 	} else {
+		/* Match the independent 1 MiB queue allocations used by ICP v1. */
+		if (hw_mgr->icp_dev_intf->hw_type == CAM_ICP_HW_ICP_V1) {
+			qtbl_size = max_t(size_t, qtbl_size, SZ_1M);
+			cmdq_size = max_t(size_t, cmdq_size, SZ_1M);
+			msgq_size = max_t(size_t, msgq_size, SZ_1M);
+			dbgq_size = max_t(size_t, dbgq_size, SZ_1M);
+		}
 		rc = cam_icp_alloc_shared_mem(hw_mgr, qtbl_size, &hw_mgr->hfi_mem.qtbl);
 		if (rc) {
 			CAM_ERR(CAM_ICP, "[%s] Unable to allocate qtbl memory, rc %d",
