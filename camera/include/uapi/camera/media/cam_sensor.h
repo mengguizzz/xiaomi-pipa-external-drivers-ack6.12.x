@@ -11,7 +11,8 @@
 #include <linux/ioctl.h>
 #include <media/cam_defs.h>
 
-#define CAM_SENSOR_PROBE_CMD      (CAM_COMMON_OPCODE_MAX + 1)
+/* Pipa's shipped CamX uses the pre-QUERY_CAP_V2 sensor probe opcode. */
+#define CAM_SENSOR_PROBE_CMD      0x10a
 #define CAM_FLASH_MAX_LED_TRIGGERS 2
 #define MAX_OIS_NAME_SIZE 32
 #define MAX_OIS_FW_COUNT  2
