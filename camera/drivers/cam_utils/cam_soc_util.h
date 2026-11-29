@@ -296,6 +296,7 @@ struct cam_soc_gpio_data {
 struct cam_hw_soc_info {
 	struct platform_device         *pdev;
 	struct device                  *dev;
+	bool                            pipa_genpd;
 	uint32_t                        hw_version;
 	uint32_t                        index;
 	const char                     *dev_name;

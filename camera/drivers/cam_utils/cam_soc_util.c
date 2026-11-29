@@ -9,6 +9,7 @@
 #include <linux/slab.h>
 #include <linux/gpio.h>
 #include <linux/of_gpio.h>
+#include <linux/pm_runtime.h>
 #include "cam_soc_util.h"
 #include "cam_debug_util.h"
 #include "cam_cx_ipeak.h"
@@ -3854,6 +3855,9 @@ int cam_soc_util_request_platform_resource(
 			soc_info->irq_count, CAM_SOC_MAX_IRQ_LINES_PER_DEV);
 		return -EINVAL;
 	}
+	if (of_property_read_bool(soc_info->dev->of_node, "qcom,pipa-genpd") &&
+		!soc_info->dev->pm_domain)
+		return -ENODEV;
 
 	if (cam_vmrm_proxy_clk_rgl_voting_enable())
 		clk_regulator_needed = false;
@@ -3985,6 +3989,10 @@ int cam_soc_util_request_platform_resource(
 		if (soc_info->clk_control_enable)
 			cam_soc_util_create_clk_lvl_debugfs(soc_info);
 	}
+	if (of_property_read_bool(soc_info->dev->of_node, "qcom,pipa-genpd")) {
+		pm_runtime_enable(soc_info->dev);
+		soc_info->pipa_genpd = true;
+	}
 
 	return rc;
 
@@ -4056,6 +4064,10 @@ int cam_soc_util_release_platform_resource(struct cam_hw_soc_info *soc_info)
 		CAM_ERR(CAM_UTIL, "Invalid parameter");
 		return -EINVAL;
 	}
+	if (soc_info->pipa_genpd) {
+		pm_runtime_disable(soc_info->dev);
+		soc_info->pipa_genpd = false;
+	}
 
 	if (cam_vmrm_proxy_clk_rgl_voting_enable())
 		clk_regulator_needed = false;
@@ -4122,7 +4134,7 @@ int cam_soc_util_release_platform_resource(struct cam_hw_soc_info *soc_info)
 	return 0;
 }
 
-int cam_soc_util_enable_platform_resource(struct cam_hw_soc_info *soc_info,
+static int cam_soc_util_enable_platform_resource_legacy(struct cam_hw_soc_info *soc_info,
 	int cesta_client_idx, bool enable_clocks, enum cam_vote_level clk_level,
 	bool irq_enable)
 {
@@ -4195,7 +4207,7 @@ disable_regulator:
 	return rc;
 }
 
-int cam_soc_util_disable_platform_resource(struct cam_hw_soc_info *soc_info,
+static int cam_soc_util_disable_platform_resource_legacy(struct cam_hw_soc_info *soc_info,
 	int cesta_client_idx, bool disable_clocks, bool disable_irq)
 {
 	int rc = 0;
@@ -4219,6 +4231,44 @@ int cam_soc_util_disable_platform_resource(struct cam_hw_soc_info *soc_info,
 		cam_soc_util_regulator_disable_default(soc_info);
 	}
 
+	return rc;
+}
+
+/* ACK GDSCs are power domains. Hold them across clocks, IRQs and register IO. */
+int cam_soc_util_enable_platform_resource(struct cam_hw_soc_info *soc_info,
+	int cesta_client_idx, bool enable_clocks, enum cam_vote_level clk_level,
+	bool irq_enable)
+{
+	int rc;
+
+	if (!soc_info)
+		return -EINVAL;
+	if (soc_info->pipa_genpd) {
+		rc = pm_runtime_resume_and_get(soc_info->dev);
+		if (rc < 0)
+			return rc;
+	}
+	rc = cam_soc_util_enable_platform_resource_legacy(soc_info,
+		cesta_client_idx, enable_clocks, clk_level, irq_enable);
+	if (rc && soc_info->pipa_genpd)
+		pm_runtime_put_sync(soc_info->dev);
+	return rc;
+}
+
+int cam_soc_util_disable_platform_resource(struct cam_hw_soc_info *soc_info,
+	int cesta_client_idx, bool disable_clocks, bool disable_irq)
+{
+	int rc, pm_rc;
+
+	if (!soc_info)
+		return -EINVAL;
+	rc = cam_soc_util_disable_platform_resource_legacy(soc_info,
+		cesta_client_idx, disable_clocks, disable_irq);
+	if (soc_info->pipa_genpd) {
+		pm_rc = pm_runtime_put_sync(soc_info->dev);
+		if (!rc && pm_rc < 0)
+			rc = pm_rc;
+	}
 	return rc;
 }
 
