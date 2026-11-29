@@ -9571,6 +9571,20 @@ static int cam_icp_mgr_init_devs(struct device_node *np, struct cam_icp_hw_mgr *
 			goto free_devices;
 		}
 
+		/* ICP v1 retains the legacy raw cam_hw_intf drvdata ABI. */
+		if (of_device_is_compatible(pdev->dev.of_node,
+			"qcom,cam-icp_v1")) {
+			iface = platform_get_drvdata(pdev);
+			if (!iface || iface->hw_type != CAM_ICP_HW_ICP_V1 ||
+				!iface->hw_ops.process_cmd ||
+				iface->hw_idx >= hw_dev_cnt[CAM_ICP_HW_ICP_V1]) {
+				rc = -EINVAL;
+				goto free_devices;
+			}
+			devices[CAM_ICP_HW_ICP_V1][iface->hw_idx] = iface;
+			continue;
+		}
+
 		dev_intf_data = platform_get_drvdata(pdev);
 		if (!dev_intf_data) {
 			CAM_ERR(CAM_ICP, "[%s] invalid drvdata in ICP related devices",
