@@ -12,6 +12,7 @@
 #include "uapi/linux/sched/types.h"
 #include "linux/sched/types.h"
 #include "linux/sched.h"
+#include <linux/of_platform.h>
 
 #define CCI_MAX_DELAY 1000000
 #define QUEUE_SIZE 100
@@ -835,6 +836,9 @@ static int cam_cci_platform_probe(struct platform_device *pdev)
 	int rc = 0;
 
 	CAM_DBG(CAM_CCI, "Adding CCI component");
+	rc = devm_of_platform_populate(&pdev->dev);
+	if (rc)
+		return rc;
 	rc = component_add(&pdev->dev, &cam_cci_component_ops);
 	if (rc)
 		CAM_ERR(CAM_CCI, "failed to add component rc: %d", rc);

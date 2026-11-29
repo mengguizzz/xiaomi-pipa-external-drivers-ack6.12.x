@@ -1268,6 +1268,28 @@ static int cam_req_mgr_probe(struct platform_device *pdev)
 		put_device(&cb_pdev->dev);
 	}
 
+	/* CCI children are created by their parent driver's probe. */
+	np = NULL;
+	while ((np = of_find_compatible_node(np, NULL, "qcom,cci"))) {
+		struct device_node *child;
+
+		if (!of_device_is_available(np))
+			continue;
+		for_each_available_child_of_node(np, child) {
+			struct platform_device *sensor_pdev;
+
+			if (!of_match_node(cam_sensor_module_dt_match, child))
+				continue;
+			sensor_pdev = of_find_device_by_node(child);
+			if (!sensor_pdev) {
+				of_node_put(child);
+				rc = -EPROBE_DEFER;
+				goto end;
+			}
+			put_device(&sensor_pdev->dev);
+		}
+	}
+
 	rc = camera_component_match_add_drivers(dev, &match_list);
 	if (rc) {
 		CAM_ERR(CAM_CRM,
