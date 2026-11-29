@@ -879,8 +879,10 @@ static int cam_mem_mgr_get_dma_heaps(void)
 	tbl.ubwc_p_movable_heap = NULL;
 
 	tbl.system_heap = dma_heap_find("qcom,system");
+	if (!tbl.system_heap)
+		tbl.system_heap = dma_heap_find("system");
 	if (IS_ERR_OR_NULL(tbl.system_heap)) {
-		rc = PTR_ERR(tbl.system_heap);
+		rc = tbl.system_heap ? PTR_ERR(tbl.system_heap) : -ENODEV;
 		CAM_ERR(CAM_MEM, "qcom system heap not found, rc=%d", rc);
 		tbl.system_heap = NULL;
 		goto put_heaps;
@@ -895,6 +897,8 @@ static int cam_mem_mgr_get_dma_heaps(void)
 	}
 
 	tbl.system_uncached_heap = dma_heap_find("qcom,system-uncached");
+	if (!tbl.system_uncached_heap)
+		tbl.system_uncached_heap = dma_heap_find("system-uncached");
 	if (IS_ERR_OR_NULL(tbl.system_uncached_heap)) {
 		if (tbl.force_cache_allocs) {
 			/* optional, we anyway do not use uncached */
@@ -904,7 +908,8 @@ static int cam_mem_mgr_get_dma_heaps(void)
 			tbl.system_uncached_heap = NULL;
 		} else {
 			/* fatal, must need uncached heaps */
-			rc = PTR_ERR(tbl.system_uncached_heap);
+			rc = tbl.system_uncached_heap ?
+				PTR_ERR(tbl.system_uncached_heap) : -ENODEV;
 			CAM_ERR(CAM_MEM,
 				"qcom system-uncached heap not found, rc=%d",
 				rc);
@@ -928,11 +933,9 @@ static int cam_mem_mgr_get_dma_heaps(void)
 
 	tbl.secure_display_heap = dma_heap_find("qcom,display");
 	if (IS_ERR_OR_NULL(tbl.secure_display_heap)) {
-		rc = PTR_ERR(tbl.secure_display_heap);
-		CAM_ERR(CAM_MEM, "qcom,display heap not found, rc=%d",
-			rc);
+		/* Non-secure capture does not require a protected heap. */
+		CAM_INFO(CAM_MEM, "Protected heap unavailable; secure allocations disabled");
 		tbl.secure_display_heap = NULL;
-		goto put_heaps;
 	}
 
 	tbl.camera_heap = dma_heap_find("qcom,camera");
@@ -1056,6 +1059,8 @@ static int cam_mem_util_get_dma_buf(size_t len,
 	}
 
 	if (cam_flags & CAM_MEM_FLAG_PROTECTED_MODE) {
+		if (!tbl.secure_display_heap)
+			return -EOPNOTSUPP;
 		if (IS_CSF25(tbl.csf_version.arch_ver, tbl.csf_version.max_ver)) {
 			heap = tbl.system_heap;
 			len = cam_align_dma_buf_size(len);
@@ -1074,6 +1079,8 @@ static int cam_mem_util_get_dma_buf(size_t len,
 			num_vmids++;
 		}
 	} else if (cam_flags & CAM_MEM_FLAG_EVA_NOPIXEL) {
+		if (!tbl.secure_display_heap)
+			return -EOPNOTSUPP;
 		heap = tbl.secure_display_heap;
 		vmids[num_vmids] = VMID_CP_NON_PIXEL;
 		perms[num_vmids] = PERM_READ | PERM_WRITE;
