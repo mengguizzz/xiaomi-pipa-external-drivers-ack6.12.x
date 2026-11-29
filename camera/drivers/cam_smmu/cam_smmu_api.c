@@ -5239,7 +5239,7 @@ static int cam_populate_smmu_context_banks(struct device *dev,
 	cb->num_shared_hdl = of_property_count_strings(dev->of_node,
 		"cam-smmu-label");
 
-	if (cb->num_shared_hdl >
+	if (cb->num_shared_hdl <= 0 || cb->num_shared_hdl >
 		CAM_SMMU_SHARED_HDL_MAX) {
 		CAM_ERR(CAM_CDM, "Invalid count of client names count=%d",
 			cb->num_shared_hdl);
