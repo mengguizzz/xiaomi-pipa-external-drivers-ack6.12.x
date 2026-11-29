@@ -544,7 +544,17 @@ end:
 	return rc;
 }
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+void cam_check_iommu_faults(struct iommu_domain *domain,
+	struct cam_smmu_pf_info *pf_info)
+{
+	/* The standard IOMMU fault callback supplies IOVA/flags, not QTI IDs. */
+	pf_info->bid = U32_MAX;
+	pf_info->pid = U32_MAX;
+	pf_info->mid = U32_MAX;
+	CAM_ERR(CAM_SMMU, "QTI fault IDs unavailable; inspect IOVA and SMMU fault log");
+}
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
 #include <linux/qcom-iommu-util.h>
 void cam_check_iommu_faults(struct iommu_domain *domain,
 	struct cam_smmu_pf_info *pf_info)
