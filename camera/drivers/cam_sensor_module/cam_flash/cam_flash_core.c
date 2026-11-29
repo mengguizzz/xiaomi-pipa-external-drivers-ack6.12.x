@@ -1721,6 +1721,17 @@ int cam_flash_pmic_pkt_parser(struct cam_flash_ctrl *fctrl, void *arg)
 			}
 			flash_query_info =
 				(struct cam_flash_query_curr *)cmd_buf;
+			if (fctrl->pipa_led) {
+				u32 faults = 0;
+
+				/* Report the configured ceiling, not a battery budget estimate. */
+				rc = led_get_flash_fault(fctrl->pipa_led, &faults);
+				if (rc)
+					break;
+				flash_query_info->query_current_ma = faults ? 0 :
+					fctrl->pipa_led->brightness.max / 1000;
+				break;
+			}
 #if __or(IS_REACHABLE(CONFIG_LEDS_QPNP_FLASH_V2), \
 			IS_REACHABLE(CONFIG_LEDS_QTI_FLASH))
 			rc = cam_flash_led_prepare(fctrl->switch_trigger,
