@@ -1008,10 +1008,6 @@ int cam_register_subdev(struct cam_subdev *csd)
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
 	CAM_INFO(CAM_CRM, "sd:%p sd->name:%s sd->entity.function:%d", sd, sd->name, sd->entity.function);
 #endif
-	list_add(&csd->list, &cam_req_mgr_ordered_sd_list);
-	list_sort(NULL, &cam_req_mgr_ordered_sd_list,
-		cam_req_mgr_ordered_list_cmp);
-
 	rc = v4l2_device_register_subdev(g_dev.v4l2_dev, sd);
 	if (rc) {
 		CAM_ERR(CAM_CRM, "register subdev failed");
@@ -1022,7 +1018,7 @@ int cam_register_subdev(struct cam_subdev *csd)
 	if (rc) {
 		CAM_ERR(CAM_CRM, "Failed to register subdev node: %s, rc: %d",
 			sd->name, rc);
-		goto reg_fail;
+		goto unregister_sd;
 	}
 
 	if (sd->flags & V4L2_SUBDEV_FL_HAS_DEVNODE) {
@@ -1030,7 +1026,15 @@ int cam_register_subdev(struct cam_subdev *csd)
 		CAM_DBG(CAM_CRM, "created node :%s", sd->entity.name);
 	}
 
+	/* Publish only fully registered devices, and remove on every unbind. */
+	list_add(&csd->list, &cam_req_mgr_ordered_sd_list);
+	list_sort(NULL, &cam_req_mgr_ordered_sd_list,
+		cam_req_mgr_ordered_list_cmp);
 	g_dev.count++;
+	goto reg_fail;
+
+unregister_sd:
+	v4l2_device_unregister_subdev(sd);
 
 reg_fail:
 	mutex_unlock(&g_dev.dev_lock);
@@ -1049,6 +1053,7 @@ int cam_unregister_subdev(struct cam_subdev *csd)
 #ifdef OPLUS_FEATURE_CAMERA_COMMON
 	CAM_ERR(CAM_CRM, "csd->sd:%p", &csd->sd);
 #endif
+	list_del_init(&csd->list);
 	v4l2_device_unregister_subdev(&csd->sd);
 	g_dev.count--;
 	mutex_unlock(&g_dev.dev_lock);
