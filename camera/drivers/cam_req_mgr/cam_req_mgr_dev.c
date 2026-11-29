@@ -7,6 +7,7 @@
 #include <linux/module.h>
 #include <linux/slab.h>
 #include <linux/platform_device.h>
+#include <linux/of_platform.h>
 #include <linux/highmem.h>
 #include <linux/types.h>
 #include <linux/rwsem.h>
@@ -1247,6 +1248,24 @@ static int cam_req_mgr_probe(struct platform_device *pdev)
 				np->full_name, rc);
 			goto end;
 		}
+	}
+
+	/* The SMMU driver creates its context devices during probe on ACK.
+	 * Do not freeze an incomplete component list before they exist.
+	 */
+	np = NULL;
+	while ((np = of_find_compatible_node(np, NULL,
+		"qcom,msm-cam-smmu-cb"))) {
+		struct platform_device *cb_pdev;
+
+		if (!of_device_is_available(np))
+			continue;
+		cb_pdev = of_find_device_by_node(np);
+		if (!cb_pdev) {
+			rc = -EPROBE_DEFER;
+			goto end;
+		}
+		put_device(&cb_pdev->dev);
 	}
 
 	rc = camera_component_match_add_drivers(dev, &match_list);
