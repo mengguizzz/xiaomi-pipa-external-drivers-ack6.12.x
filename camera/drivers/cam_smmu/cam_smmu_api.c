@@ -2781,8 +2781,10 @@ static int cam_smmu_map_buffer_validate(struct dma_buf *buf,
 		}
 		iommu_cb_set.cb_info[idx].shared_mapping_size += *len_ptr;
 	} else if (region_id == CAM_SMMU_REGION_IO) {
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
 		if (!dis_delayed_unmap)
 			attach->dma_map_attrs |= DMA_ATTR_DELAYED_UNMAP;
+#endif
 		table = cam_compat_dmabuf_map_attach(attach, dma_dir);
 		if (IS_ERR_OR_NULL(table)) {
 			rc = PTR_ERR(table);
@@ -5379,13 +5381,13 @@ static int cam_populate_smmu_context_banks(struct device *dev,
 		goto end;
 	}
 
-	dma_set_max_seg_size(dev, DMA_BIT_MASK(32));
-	dma_set_seg_boundary(dev, (unsigned long)DMA_BIT_MASK(64));
+	dma_set_max_seg_size(dev, U32_MAX);
+	dma_set_seg_boundary(dev, ULONG_MAX);
 
 	if (iommu_cb_set.is_expanded_memory) {
 		CAM_DBG(CAM_SMMU, "[%s] setting max address mask", cb->name[0]);
 		/* the largest address is the min(dma_mask, value_from_iommu-dma_addr_pool) */
-		rc = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(64));
+		rc = dma_set_mask_and_coherent(dev, U64_MAX);
 		if (rc)
 			CAM_ERR(CAM_SMMU, "[%s] Failed in setting max address mask, rc %d",
 				cb->name[0], rc);
@@ -5822,7 +5824,7 @@ static int cam_smmu_probe(struct platform_device *pdev)
 	return rc;
 }
 
-static int cam_smmu_remove(struct platform_device *pdev)
+static void cam_smmu_remove(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
 
@@ -5839,10 +5841,7 @@ static int cam_smmu_remove(struct platform_device *pdev)
 		component_del(&pdev->dev, &cam_smmu_fw_dev_component_ops);
 	} else {
 		CAM_ERR(CAM_SMMU, "Unrecognized child device: %s", pdev->name);
-		return -ENODEV;
 	}
-
-	return 0;
 }
 
 struct platform_driver cam_smmu_driver = {
