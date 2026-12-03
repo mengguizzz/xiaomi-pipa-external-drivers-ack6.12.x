@@ -348,7 +348,8 @@ static int cam_icp_v1_power_resume(struct cam_hw_info *icp_v1_info, bool debug_e
 	return 0;
 }
 
-static int cam_icp_v1_power_collapse(struct cam_hw_info *icp_v1_info)
+static int cam_icp_v1_power_collapse(struct cam_hw_info *icp_v1_info,
+	bool force_shutdown)
 {
 	uint32_t val, status = 0;
 	void __iomem *base;
@@ -372,12 +373,19 @@ static int cam_icp_v1_power_collapse(struct cam_hw_info *icp_v1_info)
 			ICP_V1_CSR_STANDBYWFI,
 			ICP_V1_CSR_STANDBYWFI, &status)) {
 		CAM_ERR(CAM_ICP, "WFI poll timed out: status=0x%08x", status);
-		return -ETIMEDOUT;
+		if (!force_shutdown)
+			return -ETIMEDOUT;
+		/* Shutdown discards the firmware; stop it before reloading its RAM. */
+		CAM_WARN(CAM_ICP, "Force processor stop for shutdown after WFI timeout");
 	}
 
 	val = cam_io_r(base + ICP_V1_CSR_CONTROL);
 	val &= ~(ICP_V1_CSR_CPU_EN | ICP_V1_CSR_WAKE_UP_EN);
 	cam_io_w_mb(val, base + ICP_V1_CSR_CONTROL);
+	if (force_shutdown) {
+		cam_io_w_mb(0, base + ICP_V1_INIT_REQ);
+		cam_io_w_mb(0, base + ICP_V1_CSR_A2HOSTINTEN);
+	}
 
 	return 0;
 }
@@ -458,8 +466,7 @@ static int cam_icp_v1_shutdown(struct cam_hw_info *icp_v1_dev)
 	}
 
 	prepare_shutdown(icp_v1_dev);
-	cam_icp_v1_power_collapse(icp_v1_dev);
-	return 0;
+	return cam_icp_v1_power_collapse(icp_v1_dev, true);
 }
 
 irqreturn_t cam_icp_v1_irq(int irq_num, void *data)
@@ -627,7 +634,7 @@ int cam_icp_v1_process_cmd(void *device_priv, uint32_t cmd_type,
 		rc = cam_icp_v1_boot(device_priv, cmd_args, arg_size);
 		break;
 	case CAM_ICP_CMD_POWER_COLLAPSE:
-		rc = cam_icp_v1_power_collapse(icp_v1_dev);
+		rc = cam_icp_v1_power_collapse(icp_v1_dev, false);
 		break;
 	case CAM_ICP_CMD_POWER_RESUME:
 		rc = cam_icp_v1_power_resume(icp_v1_dev, *((bool *)cmd_args));
