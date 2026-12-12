@@ -1,0 +1,56 @@
+// Copyright 2020 The Chromium Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#ifndef ANDROID_V4L2_CODEC2_COMPONENTS_VIDEO_FRAME_H
+#define ANDROID_V4L2_CODEC2_COMPONENTS_VIDEO_FRAME_H
+
+#include <memory>
+#include <vector>
+
+#include <C2Buffer.h>
+
+#include <ui/Rect.h>
+
+namespace android {
+
+// Wrap C2GraphicBlock and provide essential information from C2GraphicBlock.
+class VideoFrame {
+public:
+    // Create the instance from C2GraphicBlock. return nullptr if any error occurs.
+    static std::unique_ptr<VideoFrame> Create(std::shared_ptr<C2GraphicBlock> block);
+    ~VideoFrame();
+
+    // Return the file descriptors of the corresponding buffer.
+    const std::vector<int>& getFDs() const;
+    bool prepareLinearNV12(unsigned width, unsigned height);
+    bool finishLinearNV12();
+
+    // Getter and setter of the visible rectangle.
+    void setVisibleRect(const Rect& visibleRect);
+    const Rect& getVisibleRect() const;
+
+    // Getter and setter of the bitstream ID of the corresponding input bitstream.
+    void setBitstreamId(int32_t bitstreamId);
+    int32_t getBitstreamId() const;
+
+    // Get the read-only C2GraphicBlock, should be called after calling setVisibleRect().
+    C2ConstGraphicBlock getGraphicBlock();
+
+private:
+    VideoFrame(std::shared_ptr<C2GraphicBlock> block, std::vector<int> fds);
+
+    std::shared_ptr<C2GraphicBlock> mGraphicBlock;
+    std::vector<int> mFds;
+    std::shared_ptr<C2LinearBlock> mLinearOutput;
+    size_t mLinearStride = 0;
+    size_t mLinearYSize = 0;
+    unsigned mLinearWidth = 0;
+    unsigned mLinearHeight = 0;
+    Rect mVisibleRect;
+    int32_t mBitstreamId = -1;
+};
+
+}  // namespace android
+
+#endif  // ANDROID_V4L2_CODEC2_COMPONENTS_VIDEO_FRAME_H
