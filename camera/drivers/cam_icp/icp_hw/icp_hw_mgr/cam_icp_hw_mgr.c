@@ -3307,8 +3307,26 @@ static int cam_icp_mgr_trigger_recovery(struct cam_icp_hw_mgr *hw_mgr)
 	if (!atomic_read(&hw_mgr->load_in_process) &&
 		atomic_read(&hw_mgr->recovery)) {
 		rc = cam_icp_mgr_restart_icp(hw_mgr);
-		if (!rc)
+		if (!rc) {
 			atomic_set(&hw_mgr->recovery, 0);
+		} else {
+			struct cam_icp_mgr_hw_args close_args = {0};
+
+			/* Fallback to full hw_close after restart_icp failure so recovery
+			 * does not stay wedged at 1 (-EAGAIN -> camera provider SIGABRT)
+			 * and the next hw_open can perform a clean cold boot.
+			 */
+			CAM_WARN(CAM_ICP,
+				"[%s] restart_icp failed rc=%d, tearing down for clean cold boot",
+				hw_mgr->hw_mgr_name, rc);
+			close_args.hfi_setup = hw_mgr->hfi_init_done;
+			close_args.use_proxy_boot_up = CAM_IS_SECONDARY_VM();
+			close_args.icp_pc = hw_mgr->icp_pc_flag;
+			cam_icp_mgr_hw_close(hw_mgr, &close_args);
+			hw_mgr->icp_booted = false;
+			hw_mgr->hfi_init_done = false;
+			atomic_set(&hw_mgr->recovery, 0);
+		}
 		CAM_DBG(CAM_ICP, "[%s] recovery success: %s",
 			hw_mgr->hw_mgr_name,
 			CAM_BOOL_TO_YESNO(!atomic_read(&hw_mgr->recovery)));
