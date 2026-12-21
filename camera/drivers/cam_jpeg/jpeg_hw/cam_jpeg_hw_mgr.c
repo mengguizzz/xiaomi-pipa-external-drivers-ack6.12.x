@@ -186,6 +186,26 @@ static int cam_jpeg_add_command_buffers(struct cam_packet *packet,
 			cmd_desc[i].length, cmd_desc[i].mem_handle,
 			num_entry);
 
+		/* SM8250 userspace predates typed JPEG metadata: its second
+		 * descriptor is an eight-byte clk_index/output_size result block,
+		 * but both descriptors carry CONFIG_DATA (zero). Keep that result
+		 * block out of CDM updates and remember it for IRQ size writeback.
+		 * Restrict this to the observed two-descriptor encoder layout;
+		 * typed packets and JPEG DMA retain their existing handling.
+		 */
+		if (jpeg_request_data->dev_type == CAM_JPEG_RES_TYPE_ENC &&
+			i == 1 && packet->num_cmd_buf == 2 &&
+			cmd_desc[0].meta_data == CAM_JPEG_ENC_PACKET_CONFIG_DATA &&
+			cmd_desc[i].meta_data == CAM_JPEG_ENC_PACKET_CONFIG_DATA &&
+			cmd_desc[0].length > sizeof(struct cam_jpeg_config_inout_param_info) &&
+			cmd_desc[i].length == sizeof(struct cam_jpeg_config_inout_param_info)) {
+			jpeg_request_data->out_size_mem_handle = cmd_desc[i].mem_handle;
+			jpeg_request_data->out_size_offset = cmd_desc[i].offset;
+			CAM_DBG(CAM_JPEG, "Legacy JPEG inout handle 0x%x offset %u",
+				cmd_desc[i].mem_handle, cmd_desc[i].offset);
+			continue;
+		}
+
 		switch(cmd_desc[i].meta_data) {
 		case CAM_JPEG_ENC_PACKET_CONFIG_DATA:
 		case CAM_JPEG_DMA_PACKET_PLANE0_CONFIG_DATA:
@@ -465,7 +485,7 @@ static int cam_jpeg_mgr_bottom_half_irq(void *priv, void *data)
 			(uintptr_t *)&kaddr, &len);
 		if (!rc) {
 			if ((inout_param_size > len) ||
-				(jpeg_req->out_size_offset >= (len - inout_param_size)))
+				(jpeg_req->out_size_offset > (len - inout_param_size)))
 				CAM_ERR(CAM_JPEG,
 					"Inval off = %u cmd buf len = %zu inout_param_size = %d",
 					jpeg_req->out_size_offset, len, inout_param_size);
