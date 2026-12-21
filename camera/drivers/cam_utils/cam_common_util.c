@@ -208,7 +208,7 @@ static void createOrDestroyMemPools(void) {
 	if (atomic_read(&sensor_power_count) > 0) {
 		/* Cancel pending power down timer if sensors are powered up */
 		if (power_down_timer_pending) {
-			del_timer(&power_down_timer);
+			timer_delete(&power_down_timer);
 			power_down_timer_pending = false;
 			CAM_INFO(CAM_UTIL, "common Memory pool, Cancelled pending power down timer due to sensor power up, count: %d", atomic_read(&sensor_power_count));
 			if (memory_pool_state == MEMORY_POOL_STATE_DESTROY_DELAY) {

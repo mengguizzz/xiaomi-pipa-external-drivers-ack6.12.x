@@ -502,6 +502,24 @@ irqreturn_t cam_icp_v1_irq(int irq_num, void *data)
 	if ((irq_status & ICP_V1_WDT_0) ||
 		(irq_status & ICP_V1_WDT_1)) {
 		CAM_ERR_RATE_LIMIT(CAM_ICP, "watch dog interrupt from ICP");
+		/* Diagnostic for pipa's CAMERA_ICP.elf (e9fcbd80).
+		 * A5ContextRegisters saves 256 bytes. Read only its backing
+		 * buffer, never dereference addresses saved by the firmware.
+		 */
+		if (core_info->fw_kva_addr &&
+			core_info->fw_buf_len >= 0x109b9c + 0x100) {
+			u32 saved[64];
+			unsigned int word;
+
+			memcpy_fromio(saved,
+				(u8 *)core_info->fw_kva_addr + 0x109b9c,
+				sizeof(saved));
+			for (word = 0; word < ARRAY_SIZE(saved); word += 4)
+				CAM_WARN(CAM_ICP,
+					"pipa-fw-context word=%u %08x %08x %08x %08x",
+					word, saved[word], saved[word + 1],
+					saved[word + 2], saved[word + 3]);
+		}
 		recover = true;
 	}
 

@@ -25,6 +25,8 @@
 #endif
 #include <linux/spi/spi.h>
 
+#include "cam_gpio_compat.h"
+
 #include "cam_csiphy_dev.h"
 #include "cam_cpastop_hw.h"
 #include "cam_smmu_api.h"
@@ -51,7 +53,7 @@
 #endif
 
 #if KERNEL_VERSION(5, 18, 0) <= LINUX_VERSION_CODE
-MODULE_IMPORT_NS(DMA_BUF);
+MODULE_IMPORT_NS("DMA_BUF");
 #endif
 
 #ifdef CONFIG_DOMAIN_ID_SECURE_CAMERA
