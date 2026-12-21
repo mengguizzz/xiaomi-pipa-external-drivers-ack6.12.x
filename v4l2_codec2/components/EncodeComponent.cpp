@@ -15,7 +15,153 @@
 #include <chrono>
 #include <linux/dma-buf.h>
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <libyuv/convert_from_argb.h>
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+
+namespace {
+class PipaAbgrToNv12Pool {
+public:
+    static PipaAbgrToNv12Pool& instance() {
+        static PipaAbgrToNv12Pool pool;
+        return pool;
+    }
+
+    int convert(const uint8_t* src, int src_stride,
+                uint8_t* dst_y, int dst_stride_y,
+                uint8_t* dst_uv, int dst_stride_uv,
+                int width, int height) {
+        if (height < 256 || width < 256) {
+            return libyuv::ABGRToNV12(src, src_stride, dst_y, dst_stride_y,
+                                      dst_uv, dst_stride_uv, width, height);
+        }
+        constexpr int kStripes = 4;
+        // Split height into 4 even-aligned stripes for 4:2:0 chroma independence.
+        int y_bounds[kStripes + 1];
+        y_bounds[0] = 0;
+        for (int i = 1; i < kStripes; ++i) {
+            y_bounds[i] = ((height * i) / kStripes) & ~1;
+        }
+        y_bounds[kStripes] = height;
+
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            job_.src = src;
+            job_.src_stride = src_stride;
+            job_.dst_y = dst_y;
+            job_.dst_stride_y = dst_stride_y;
+            job_.dst_uv = dst_uv;
+            job_.dst_stride_uv = dst_stride_uv;
+            job_.width = width;
+            for (int i = 0; i <= kStripes; ++i) job_.y_bounds[i] = y_bounds[i];
+            job_.ret.store(0, std::memory_order_relaxed);
+            pending_.store(kStripes - 1, std::memory_order_relaxed);
+            ++gen_;
+        }
+        cv_start_.notify_all();
+
+        // Caller thread processes stripe 0
+        int r0 = runStripe(0);
+        if (r0 != 0) job_.ret.store(r0, std::memory_order_relaxed);
+
+        // Wait for 3 worker threads
+        std::unique_lock<std::mutex> lk(mu_);
+        cv_done_.wait(lk, [this] { return pending_.load(std::memory_order_acquire) == 0; });
+        return job_.ret.load(std::memory_order_relaxed);
+    }
+
+private:
+    struct Job {
+        const uint8_t* src = nullptr;
+        int src_stride = 0;
+        uint8_t* dst_y = nullptr;
+        int dst_stride_y = 0;
+        uint8_t* dst_uv = nullptr;
+        int dst_stride_uv = 0;
+        int width = 0;
+        int y_bounds[5] = {0, 0, 0, 0, 0};
+        std::atomic<int> ret{0};
+    };
+
+    int runStripe(int idx) const {
+        int y0 = job_.y_bounds[idx];
+        int h = job_.y_bounds[idx + 1] - y0;
+        if (h <= 0) return 0;
+        return libyuv::ABGRToNV12(
+            job_.src + static_cast<size_t>(y0) * job_.src_stride, job_.src_stride,
+            job_.dst_y + static_cast<size_t>(y0) * job_.dst_stride_y, job_.dst_stride_y,
+            job_.dst_uv + static_cast<size_t>(y0 / 2) * job_.dst_stride_uv, job_.dst_stride_uv,
+            job_.width, h);
+    }
+
+    PipaAbgrToNv12Pool() {
+        for (int i = 1; i <= 3; ++i) {
+            workers_[i - 1] = std::thread([this, i] {
+                uint64_t seen = 0;
+                while (true) {
+                    {
+                        std::unique_lock<std::mutex> lk(mu_);
+                        cv_start_.wait(lk, [this, seen] { return gen_ != seen; });
+                        seen = gen_;
+                    }
+                    int r = runStripe(i);
+                    if (r != 0) job_.ret.store(r, std::memory_order_relaxed);
+                    if (pending_.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+                        std::lock_guard<std::mutex> lk(mu_);
+                        cv_done_.notify_one();
+                    }
+                }
+            });
+            workers_[i - 1].detach();
+        }
+    }
+
+    std::mutex mu_;
+    std::condition_variable cv_start_;
+    std::condition_variable cv_done_;
+    uint64_t gen_ = 0;
+    std::atomic<int> pending_{0};
+    Job job_;
+    std::thread workers_[3];
+};
+
+static void clearNv12Padding(uint8_t* dst, size_t stride, size_t scanlines,
+                             size_t uvOffset, size_t bytes,
+                             int visW, int visH) {
+    // Clear right padding of Y rows if needed
+    if (static_cast<size_t>(visW) < stride) {
+        size_t padW = stride - static_cast<size_t>(visW);
+        for (int y = 0; y < visH; ++y) {
+            memset(dst + static_cast<size_t>(y) * stride + visW, 16, padW);
+        }
+    }
+    // Clear bottom padding of Y plane
+    if (static_cast<size_t>(visH) < scanlines) {
+        size_t yEnd = static_cast<size_t>(visH) * stride;
+        if (yEnd < uvOffset) {
+            memset(dst + yEnd, 16, uvOffset - yEnd);
+        }
+    }
+    // Clear right padding of UV rows if needed
+    size_t visUvW = ((static_cast<size_t>(visW) + 1u) / 2u) * 2u;
+    int visUvH = (visH + 1) / 2;
+    if (visUvW < stride) {
+        size_t padUvW = stride - visUvW;
+        for (int y = 0; y < visUvH; ++y) {
+            memset(dst + uvOffset + static_cast<size_t>(y) * stride + visUvW, 128, padUvW);
+        }
+    }
+    // Clear bottom padding of UV plane
+    size_t uvEnd = uvOffset + static_cast<size_t>(visUvH) * stride;
+    if (uvEnd < bytes) {
+        memset(dst + uvEnd, 128, bytes - uvEnd);
+    }
+}
+}  // namespace
+
 
 #include <C2AllocatorGralloc.h>
 #include <C2PlatformSupport.h>
@@ -492,10 +638,36 @@ void EncodeComponent::queueTask(std::unique_ptr<C2Work> work) {
             reportError(C2_CORRUPTED);
             return;
         }
-        const bool directRGB = format == VideoPixelFormat::ARGB &&
+        bool hwRgbaZeroCopy = false;
+        if (format == VideoPixelFormat::ARGB &&
+            property_get_bool("debug.pipa.encode_hw_rgba", true)) {
+            C2ConstGraphicBlock firstBlk =
+                    work->input.buffers.front()->data().graphicBlocks().front();
+            const C2Handle* h = firstBlk.handle();
+            uint32_t w = 0, ht = 0, gfmt = 0, gstride = 0, gen = 0, slot = 0;
+            uint64_t usage = 0, igbpId = 0;
+            _UnwrapNativeCodec2GrallocMetadata(h, &w, &ht, &gfmt, &usage, &gstride, &gen, &igbpId, &slot);
+            struct stat st = {};
+            if (h && h->numFds > 0) fstat(h->data[0], &st);
+            const uint32_t venusBpl = (w * 4u + 255u) & ~255u;
+            const size_t venusSz = (static_cast<size_t>(venusBpl) * ((ht + 1u) & ~1u) + 4095u) & ~4095u;
+            // Check QTI private UBWC bit (0x10000000) is not set and stride/size match linear RGBA8888
+            const bool isUbwc = (usage & 0x10000000ULL) != 0;
+            ALOGI("pipa rgba0copy check: %ux%u gfmt=%#x usage=%#llx stride=%u dmabuf=%zu venus_bpl=%u venus_sz=%zu ubwc=%d",
+                  w, ht, gfmt, (unsigned long long)usage, gstride,
+                  static_cast<size_t>(st.st_size), venusBpl, venusSz, isUbwc ? 1 : 0);
+            if (!isUbwc && gstride * 4u == venusBpl && static_cast<size_t>(st.st_size) >= venusSz) {
+                if (mEncoder->reconfigureInputFormat(VideoPixelFormat::ABGR, venusBpl)) {
+                    mInputPixelFormat = VideoPixelFormat::ABGR;
+                    mInputLayout = {VideoFramePlane{venusBpl, 0u, venusSz}};
+                    hwRgbaZeroCopy = true;
+                }
+            }
+        }
+        const bool directRGB = !hwRgbaZeroCopy && format == VideoPixelFormat::ARGB &&
                 mEncoder->inputFormat() == VideoPixelFormat::NV12 &&
                 property_get_bool("debug.pipa.encode_direct_rgb", false);
-        if (mEncoder->inputFormat() != format && !directRGB) {
+        if (!hwRgbaZeroCopy && mEncoder->inputFormat() != format && !directRGB) {
             ALOG_ASSERT(!mInputFormatConverter);
             ALOGV("Creating input format convertor (%s)",
                   videoPixelFormatToString(mEncoder->inputFormat()).c_str());
@@ -835,13 +1007,14 @@ bool EncodeComponent::encode(C2ConstGraphicBlock block, uint64_t index, int64_t 
                 reportError(C2_CORRUPTED);
                 return false;
             }
-            memset(dst.data(), 16, uvOffset);
-            memset(dst.data() + uvOffset, 128, bytes - uvOffset);
+            clearNv12Padding(dst.data(), stride, scanlines, uvOffset, bytes,
+                             visible.width, visible.height);
             const auto& layout = src.layout();
             if (directRGB) {
                 if (layout.type != C2PlanarLayout::TYPE_RGB ||
                     layout.planes[C2PlanarLayout::PLANE_R].colInc != 4 ||
-                    libyuv::ABGRToNV12(src.data()[C2PlanarLayout::PLANE_R],
+                    PipaAbgrToNv12Pool::instance().convert(
+                        src.data()[C2PlanarLayout::PLANE_R],
                         layout.planes[C2PlanarLayout::PLANE_R].rowInc,
                         dst.data(), stride, dst.data() + uvOffset, stride,
                         visible.width, visible.height) != 0) {
@@ -898,7 +1071,7 @@ bool EncodeComponent::encode(C2ConstGraphicBlock block, uint64_t index, int64_t 
     if (index % 60 == 0) {
         const auto us = std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now() - prepareStart).count();
-        ALOGI("pipa encode prepare index=%llu directRGB=%d usec=%lld",
+        ALOGV("pipa encode prepare index=%llu directRGB=%d usec=%lld",
               (unsigned long long)index, directRGB, (long long)us);
     }
 
@@ -960,7 +1133,7 @@ void EncodeComponent::fetchOutputBlock(uint32_t size, std::unique_ptr<BitstreamB
 }
 
 void EncodeComponent::onInputBufferDone(uint64_t index) {
-    ALOGI("%s(): Input buffer done (index: %" PRIu64 ")", __func__, index);
+    ALOGV("%s(): Input buffer done (index: %" PRIu64 ")", __func__, index);
     ALOG_ASSERT(mEncoderTaskRunner->RunsTasksInCurrentSequence());
     ALOG_ASSERT(mEncoder);
 
@@ -1003,7 +1176,7 @@ void EncodeComponent::onInputBufferDone(uint64_t index) {
 
 void EncodeComponent::onOutputBufferDone(size_t dataSize, int64_t timestamp, bool keyFrame,
                                          std::unique_ptr<BitstreamBuffer> buffer) {
-    ALOGI("%s(): output buffer done (timestamp: %" PRId64 ", size: %zu, keyframe: %d)", __func__,
+    ALOGV("%s(): output buffer done (timestamp: %" PRId64 ", size: %zu, keyframe: %d)", __func__,
           timestamp, dataSize, keyFrame);
     ALOG_ASSERT(mEncoderTaskRunner->RunsTasksInCurrentSequence());
     ALOG_ASSERT(buffer->dmabuf);
@@ -1176,7 +1349,7 @@ bool EncodeComponent::isWorkDone(const C2Work& work) const {
 void EncodeComponent::reportWork(std::unique_ptr<C2Work> work) {
     ATRACE_CALL();
     ALOG_ASSERT(work);
-    ALOGI("%s(): Reporting work item as finished (index: %llu, timestamp: %llu)", __func__,
+    ALOGV("%s(): Reporting work item as finished (index: %llu, timestamp: %llu)", __func__,
           work->input.ordinal.frameIndex.peekull(), work->input.ordinal.timestamp.peekull());
     ALOG_ASSERT(mEncoderTaskRunner->RunsTasksInCurrentSequence());
 

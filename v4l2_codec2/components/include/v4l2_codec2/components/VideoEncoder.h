@@ -87,6 +87,10 @@ public:
     virtual void requestKeyframe() = 0;
 
     virtual VideoPixelFormat inputFormat() const = 0;
+    virtual bool reconfigureInputFormat(VideoPixelFormat /*inputFormat*/,
+                                        uint32_t /*stride*/) {
+        return false;
+    }
     virtual const ui::Size& visibleSize() const = 0;
     virtual const ui::Size& codedSize() const = 0;
 };

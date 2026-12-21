@@ -209,6 +209,48 @@ VideoPixelFormat V4L2Encoder::inputFormat() const {
     return mInputLayout ? mInputLayout.value().mFormat : VideoPixelFormat::UNKNOWN;
 }
 
+bool V4L2Encoder::reconfigureInputFormat(VideoPixelFormat inputFormat, uint32_t stride) {
+    ALOG_ASSERT(mTaskRunner->RunsTasksInCurrentSequence());
+    if (!mInputQueue || mInputQueue->isStreaming()) {
+        ALOGW("pipa rgba0copy: cannot reconfigure while streaming");
+        return false;
+    }
+    if (!mInputQueue->deallocateBuffers()) {
+        ALOGW("pipa rgba0copy: failed to deallocate input buffers");
+        return false;
+    }
+    State prevState = mState;
+    mState = State::UNINITIALIZED;
+    bool ok = false;
+    if (inputFormat == VideoPixelFormat::ABGR) {
+        auto format = mInputQueue->setFormat(V4L2_PIX_FMT_RGBA32, mVisibleSize, 0, stride);
+        if (format && format->fmt.pix_mp.pixelformat == V4L2_PIX_FMT_RGBA32) {
+            auto layout = V4L2Device::v4L2FormatToVideoFrameLayout(*format);
+            if (layout) {
+                mInputLayout = layout.value();
+                mInputCodedSize = mInputLayout->mCodedSize;
+                ALOGI("pipa rgba0copy: negotiated AB24 %ux%u bpl=%u size=%u",
+                      format->fmt.pix_mp.width, format->fmt.pix_mp.height,
+                      format->fmt.pix_mp.plane_fmt[0].bytesperline,
+                      format->fmt.pix_mp.plane_fmt[0].sizeimage);
+                ok = createInputBuffers();
+            }
+        }
+    } else {
+        ok = configureInputFormat(inputFormat, stride) && createInputBuffers();
+    }
+    mState = prevState;
+    if (!ok) {
+        ALOGW("pipa rgba0copy: reconfigure failed, restoring NV12");
+        mState = State::UNINITIALIZED;
+        configureInputFormat(kInputPixelFormat, mVisibleSize.width);
+        createInputBuffers();
+        mState = prevState;
+        return false;
+    }
+    return true;
+}
+
 bool V4L2Encoder::initialize(C2Config::profile_t outputProfile, std::optional<uint8_t> level,
                              const ui::Size& visibleSize, uint32_t stride, uint32_t keyFramePeriod,
                              C2Config::bitrate_mode_t bitrateMode, uint32_t bitrate,
@@ -862,7 +904,7 @@ bool V4L2Encoder::enqueueOutputBuffer() {
             currentFormat.first->fmt.pix_mp.plane_fmt[0].sizeimage : 0;
     mOutputBufferSize = std::max(static_cast<size_t>(mOutputBufferSize),
                                std::max(querySize, formatSize));
-    ALOGI("pipa capture requirement query=%zu format=%zu allocate=%zu",
+    ALOGV("pipa capture requirement query=%zu format=%zu allocate=%zu",
           querySize, formatSize, static_cast<size_t>(mOutputBufferSize));
     mFetchOutputBufferCb.Run(mOutputBufferSize, &bitstreamBuffer);
     if (!bitstreamBuffer) {
@@ -881,7 +923,7 @@ bool V4L2Encoder::enqueueOutputBuffer() {
     char fdpath[64], fdtarget[256] = {};
     snprintf(fdpath, sizeof(fdpath), "/proc/self/fd/%d", fds[0]);
     readlink(fdpath, fdtarget, sizeof(fdtarget) - 1);
-    ALOGI("output dmabuf fd=%d target=%s size=%lld block=%u requested=%zu",
+    ALOGV("output dmabuf fd=%d target=%s size=%lld block=%u requested=%zu",
           fds[0], fdtarget, static_cast<long long>(fdstat.st_size),
           bitstreamBuffer->dmabuf->capacity(), mOutputBufferSize);
     if (!std::move(*buffer).queueDMABuf(fds)) {

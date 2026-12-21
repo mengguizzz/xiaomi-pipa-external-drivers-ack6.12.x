@@ -46,6 +46,7 @@ public:
     void requestKeyframe() override;
 
     VideoPixelFormat inputFormat() const override;
+    bool reconfigureInputFormat(VideoPixelFormat inputFormat, uint32_t stride) override;
     const ui::Size& visibleSize() const override { return mVisibleSize; }
     const ui::Size& codedSize() const override { return mInputCodedSize; }
 
