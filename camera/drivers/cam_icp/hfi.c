@@ -174,7 +174,16 @@ void cam_hfi_queue_dump(int client_handle, bool dump_queue_data)
 		return;
 	}
 
+	mutex_lock(&hfi->cmd_q_lock);
 	qtbl = (struct hfi_qtbl *)hfi_mem->qtbl.kva;
+	if (!qtbl || hfi->hfi_state != HFI_READY) {
+		CAM_WARN(CAM_HFI,
+			"[%s] skip queue dump: hfi_state=%d qtbl=%pK hdl=%d",
+			hfi->client_name, hfi->hfi_state, qtbl, client_handle);
+		mutex_unlock(&hfi->cmd_q_lock);
+		return;
+	}
+
 	CAM_INFO(CAM_HFI,
 		"[%s] hfi hdl: %u qtbl header: version=0x%08x tbl_size=%u numq=%u qhdr_size=%u",
 		hfi->client_name, client_handle, qtbl->q_tbl_hdr.qtbl_version,
@@ -192,7 +201,7 @@ void cam_hfi_queue_dump(int client_handle, bool dump_queue_data)
 	dwords = (uint32_t *)hfi_mem->cmd_q.kva;
 	num_dwords = ICP_CMD_Q_SIZE_IN_BYTES >> BYTE_WORD_SHIFT;
 
-	if (dump_queue_data)
+	if (dump_queue_data && dwords)
 		hfi_queue_dump(dwords, num_dwords);
 
 	q_hdr = &qtbl->q_hdr[Q_MSG];
@@ -206,8 +215,9 @@ void cam_hfi_queue_dump(int client_handle, bool dump_queue_data)
 	dwords = (uint32_t *)hfi_mem->msg_q.kva;
 	num_dwords = ICP_MSG_Q_SIZE_IN_BYTES >> BYTE_WORD_SHIFT;
 
-	if (dump_queue_data)
+	if (dump_queue_data && dwords)
 		hfi_queue_dump(dwords, num_dwords);
+	mutex_unlock(&hfi->cmd_q_lock);
 }
 
 #ifndef CONFIG_CAM_PRESIL
