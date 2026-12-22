@@ -8,6 +8,8 @@
 
 #include <v4l2_codec2/components/DecodeComponent.h>
 
+#include "HevcHeaders.h"
+
 #include <inttypes.h>
 #include <linux/videodev2.h>
 #include <stdint.h>
@@ -43,15 +45,14 @@ int32_t frameIndexToBitstreamId(c2_cntr64_t frameIndex) {
     return static_cast<int32_t>(frameIndex.peeku() & 0x3FFFFFFF);
 }
 
-bool parseCodedColorAspects(const C2ConstLinearBlock& input, std::optional<VideoCodec> codec,
+bool parseCodedColorAspects(const uint8_t* data, size_t size, std::optional<VideoCodec> codec,
                             C2StreamColorAspectsInfo::input* codedAspects) {
-    C2ReadView view = input.map().get();
     NalParser::ColorAspects aspects;
     std::unique_ptr<NalParser> parser;
     if (codec == VideoCodec::H264) {
-        parser = std::make_unique<H264NalParser>(view.data(), view.capacity());
+        parser = std::make_unique<H264NalParser>(data, size);
     } else if (codec == VideoCodec::HEVC) {
-        parser = std::make_unique<HEVCNalParser>(view.data(), view.capacity());
+        parser = std::make_unique<HEVCNalParser>(data, size);
     } else {
         ALOGV("Unsupported codec for finding color aspects");
         return false;
@@ -274,6 +275,8 @@ c2_status_t DecodeComponent::release() {
 void DecodeComponent::releaseTask() {
     ATRACE_CALL();
     mPendingHevcCsd.clear();
+    mHevcInfo = {};
+    mHevcFrames.clear();
     ALOGV("%s()", __func__);
     ALOG_ASSERT(mDecoderTaskRunner->RunsTasksInCurrentSequence());
 
@@ -424,8 +427,9 @@ void DecodeComponent::pumpPendingWorks() {
 }
 
 void DecodeComponent::processCSDWork(const int32_t bitstreamId, const C2Work* work) {
-    if (!mIsSecure && mIntfImpl->getVideoCodec() == VideoCodec::HEVC &&
-        property_get_bool("debug.pipa.hevc_coalesce_csd", true)) {
+    const bool clearHevc = !mIsSecure && mIntfImpl->getVideoCodec() == VideoCodec::HEVC;
+    if (clearHevc && mPendingHevcCsd.empty()) mHevcInfo = {};
+    if (clearHevc && property_get_bool("debug.pipa.hevc_coalesce_csd", true)) {
         auto block = work->input.buffers.front()->data().linearBlocks().front();
         C2ReadView view = block.map().get();
         if (view.error() != C2_OK || block.size() > 1024 * 1024 ||
@@ -456,11 +460,14 @@ void DecodeComponent::processCSDWork(const int32_t bitstreamId, const C2Work* wo
         reportWorkIfFinished(bitstreamId);
         return;
     } else if ((!mIsSecure && mIntfImpl->getVideoCodec() == VideoCodec::H264) ||
-               mIntfImpl->getVideoCodec() == VideoCodec::HEVC) {
+               (mIsSecure && mIntfImpl->getVideoCodec() == VideoCodec::HEVC)) {
         // Try to parse color aspects from bitstream for CSD work of non-secure H264 codec or HEVC
         // codec (HEVC will only be CENCv3 which is parseable for secure).
         C2StreamColorAspectsInfo::input codedAspects = {0u};
-        if (parseCodedColorAspects(linearBlock, mIntfImpl->getVideoCodec(), &codedAspects)) {
+        C2ReadView view = linearBlock.map().get();
+        if (view.error() == C2_OK &&
+            parseCodedColorAspects(view.data(), linearBlock.size(), mIntfImpl->getVideoCodec(),
+                                   &codedAspects)) {
             std::vector<std::unique_ptr<C2SettingResult>> failures;
             c2_status_t status = mIntfImpl->config({&codedAspects}, C2_MAY_BLOCK, &failures);
             if (status != C2_OK) {
@@ -486,6 +493,46 @@ void DecodeComponent::processWork(const int32_t bitstreamId, const C2Work* work)
     processWorkBuffer(bitstreamId, linearBlock);
 }
 
+bool DecodeComponent::updateHevcHeaders(int32_t bitstreamId, const C2ConstLinearBlock& block) {
+    C2ReadView view = block.map().get();
+    if (view.error() != C2_OK) {
+        reportError(view.error());
+        return false;
+    }
+
+    C2StreamColorAspectsInfo::input coded{0u};
+    bool hasColor = false;
+    C2HdrStaticMetadataStruct metadata{};
+    if (mHevcInfo.hdr) metadata = *mHevcInfo.hdr;
+    bool hasMetadata = false;
+    hevc::visitHeaders(view.data(), block.size(),
+                       [&](unsigned type, const uint8_t* start, const uint8_t* end) {
+        if (type == HEVCNalParser::kSPSType) {
+            if (parseCodedColorAspects(start, end - start, VideoCodec::HEVC, &coded)) {
+                hasColor = true;
+            }
+        } else {
+            // Skip the three-byte start code and two-byte NAL header.
+            hasMetadata |= hevc::readStaticInfo(start + 5, end, metadata);
+        }
+    });
+    if (hasColor) {
+        std::vector<std::unique_ptr<C2SettingResult>> failures;
+        c2_status_t status = mIntfImpl->config({&coded}, C2_MAY_BLOCK, &failures);
+        if (status == C2_OK) status = mIntfImpl->queryColorAspects(&mHevcInfo.color);
+        if (status != C2_OK) {
+            reportError(status);
+            return false;
+        }
+    }
+    const bool allowPq = !mHevcInfo.color || mHevcInfo.color->transfer == C2Color::TRANSFER_ST2084;
+    hevc::updateStaticInfo(mHevcInfo.hdr, allowPq, hasMetadata, [&] {
+        return std::make_shared<C2StreamHdrStaticInfo::output>(0u, metadata);
+    });
+    mHevcFrames[bitstreamId] = mHevcInfo;
+    return true;
+}
+
 void DecodeComponent::processWorkBuffer(const int32_t bitstreamId,
                                         const C2ConstLinearBlock& linearBlock) {
     C2ConstLinearBlock decodeBlock = linearBlock;
@@ -494,9 +541,11 @@ void DecodeComponent::processWorkBuffer(const int32_t bitstreamId,
         std::shared_ptr<C2BlockPool> pool;
         std::shared_ptr<C2LinearBlock> merged;
         c2_status_t status = GetCodec2BlockPool(C2BlockPool::BASIC_LINEAR, weak_from_this().lock(), &pool);
-        if (status == C2_OK)
-            status = pool->fetchLinearBlock(std::max(size, static_cast<size_t>(mIntfImpl->getInputBufferSize())),
-                                           C2MemoryUsage(C2MemoryUsage::CPU_WRITE), &merged);
+        if (status == C2_OK) {
+            status = pool->fetchLinearBlock(
+                    std::max(size, static_cast<size_t>(mIntfImpl->getInputBufferSize())),
+                    C2MemoryUsage(C2MemoryUsage::CPU_READ | C2MemoryUsage::CPU_WRITE), &merged);
+        }
         if (status != C2_OK || !merged) { reportError(C2_NO_MEMORY); return; }
         {
             C2WriteView write = merged->map().get();
@@ -509,6 +558,11 @@ void DecodeComponent::processWorkBuffer(const int32_t bitstreamId,
         }
         decodeBlock = merged->share(0, size, C2Fence());
         mPendingHevcCsd.clear();
+    }
+    // Parse the exact bytes submitted to Venus, including split CSD and in-band SPS/SEI.
+    if (!mIsSecure && mIntfImpl->getVideoCodec() == VideoCodec::HEVC &&
+        !updateHevcHeaders(bitstreamId, decodeBlock)) {
+        return;
     }
     char capturePath[PROPERTY_VALUE_MAX];
     if (property_get("debug.pipa.decode_capture", capturePath, "") > 0) {
@@ -597,6 +651,11 @@ void DecodeComponent::onOutputFrameReady(std::unique_ptr<VideoFrame> frame) {
     if (mCurrentColorAspects) {
         buffer->setInfo(mCurrentColorAspects);
     }
+    auto info = mHevcFrames.find(bitstreamId);
+    if (info != mHevcFrames.end()) {
+        if (info->second.color) buffer->setInfo(info->second.color);
+        if (info->second.hdr) buffer->setInfo(info->second.hdr);
+    }
     work->worklets.front()->output.buffers.emplace_back(std::move(buffer));
 
     // Check no-show frame by timestamps for VP8/VP9 cases before reporting the current work.
@@ -674,6 +733,7 @@ bool DecodeComponent::reportWorkIfFinished(int32_t bitstreamId) {
     }
 
     std::unique_ptr<C2Work> work = std::move(it->second);
+    mHevcFrames.erase(it->first);
     mWorksAtDecoder.erase(it);
 
     work->result = C2_OK;
@@ -701,6 +761,7 @@ bool DecodeComponent::reportEOSWork() {
     }
 
     std::unique_ptr<C2Work> eosWork(std::move(it->second));
+    mHevcFrames.erase(it->first);
     mWorksAtDecoder.erase(it);
 
     eosWork->result = C2_OK;
@@ -791,6 +852,8 @@ void DecodeComponent::reportAbandonedWorks() {
         abandonedWorks.emplace_back(std::move(kv.second));
     }
     mWorksAtDecoder.clear();
+    mHevcFrames.clear();
+    mHevcInfo = {};
 
     for (auto& work : abandonedWorks) {
         // TODO: correlate the definition of flushed work result to framework.

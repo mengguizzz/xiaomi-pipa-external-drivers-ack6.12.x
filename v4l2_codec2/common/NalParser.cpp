@@ -47,7 +47,7 @@ bool NalParser::parseUE(ABitReader* br, uint32_t* val) {
     uint32_t bit;
     if (!br->getBitsGraceful(1, &bit)) return false;
     while (bit == 0) {
-        ++numZeroes;
+        if (++numZeroes >= 32) return false;
         if (!br->getBitsGraceful(1, &bit)) return false;
     }
     if (!br->getBitsGraceful(numZeroes, val)) return false;

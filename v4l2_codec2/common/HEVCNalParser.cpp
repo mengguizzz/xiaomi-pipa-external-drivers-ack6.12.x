@@ -8,6 +8,7 @@
 #include <v4l2_codec2/common/HEVCNalParser.h>
 
 #include <algorithm>
+#include <cstring>
 
 #include <media/stagefright/foundation/ABitReader.h>
 #include <utils/Log.h>
@@ -105,7 +106,7 @@ bool skipStRefPicSet(ABitReader* br, uint32_t stRpsIdx, uint32_t numShortTermRef
         uint32_t deltaRpsSign;
         uint32_t absDeltaRpsMinus1;
         if (!br->getBitsGraceful(1, &deltaRpsSign)) return false;
-        if (!NalParser::parseUE(br, &absDeltaRpsMinus1)) return false;
+        if (!NalParser::parseUE(br, &absDeltaRpsMinus1) || absDeltaRpsMinus1 > 32767) return false;
         int deltaRps = (1 - 2 * static_cast<int>(deltaRpsSign)) *
                        (static_cast<int>(absDeltaRpsMinus1) + 1);
         const StRefPicSet& refSet = allRefPicSets[refRpsIdx];
@@ -159,7 +160,7 @@ bool skipStRefPicSet(ABitReader* br, uint32_t stRpsIdx, uint32_t numShortTermRef
         }
         for (int i = 0; i < currRefPicSet->numNegativePics; ++i) {
             uint32_t deltaPocS0Minus1;
-            if (!NalParser::parseUE(br, &deltaPocS0Minus1)) return false;
+            if (!NalParser::parseUE(br, &deltaPocS0Minus1) || deltaPocS0Minus1 > 32767) return false;
             if (i == 0) {
                 currRefPicSet->deltaPocS0[i] = -(static_cast<int>(deltaPocS0Minus1) + 1);
             } else {
@@ -170,7 +171,7 @@ bool skipStRefPicSet(ABitReader* br, uint32_t stRpsIdx, uint32_t numShortTermRef
         }
         for (int i = 0; i < currRefPicSet->numPositivePics; ++i) {
             uint32_t deltaPocS1Minus1;
-            if (!NalParser::parseUE(br, &deltaPocS1Minus1)) return false;
+            if (!NalParser::parseUE(br, &deltaPocS1Minus1) || deltaPocS1Minus1 > 32767) return false;
             if (i == 0) {
                 currRefPicSet->deltaPocS1[i] = static_cast<int>(deltaPocS1Minus1) + 1;
             } else {
@@ -181,7 +182,8 @@ bool skipStRefPicSet(ABitReader* br, uint32_t stRpsIdx, uint32_t numShortTermRef
         }
     }
     currRefPicSet->numDeltaPocs = currRefPicSet->numNegativePics + currRefPicSet->numPositivePics;
-    if (currRefPicSet->numDeltaPocs > kMaxShortTermRefPicSets) {
+    // Prediction also indexes useDeltaFlag[numDeltaPocs].
+    if (currRefPicSet->numDeltaPocs >= kMaxShortTermRefPicSets) {
         ALOGW("numDeltaPocs is out of range");
         return false;
     }
@@ -255,7 +257,7 @@ bool HEVCNalParser::findCodedColorAspects(ColorAspects* colorAspects) {
     parseUE(&br, &unused);  // bit_depth_luma_minus8
     parseUE(&br, &unused);  // bit_depth_chroma_minus8
     uint32_t log2MaxPicOrderCntLsbMinus4;
-    if (!parseUE(&br, &log2MaxPicOrderCntLsbMinus4)) return false;
+    if (!parseUE(&br, &log2MaxPicOrderCntLsbMinus4) || log2MaxPicOrderCntLsbMinus4 > 12) return false;
 
     uint32_t spsSubLayerOrderingInfoPresentFlag;
     if (!br.getBitsGraceful(1, &spsSubLayerOrderingInfoPresentFlag)) return false;
