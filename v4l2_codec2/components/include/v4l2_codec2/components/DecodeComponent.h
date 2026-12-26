@@ -67,6 +67,7 @@ protected:
 
     void processCSDWork(const int32_t bitstreamId, const C2Work* work);
     void processWork(const int32_t bitstreamId, const C2Work* work);
+    bool updateHevcHeaders(int32_t bitstreamId, const C2ConstLinearBlock& block);
     void processWorkBuffer(const int32_t bitstreamId, const C2ConstLinearBlock& linearBlock);
 
     // Get the buffer pool.
@@ -104,6 +105,14 @@ protected:
 
     std::unique_ptr<VideoDecoder> mDecoder;
     std::vector<uint8_t> mPendingHevcCsd;
+
+    // Hold immutable snapshots until Venus returns each (possibly reordered) picture.
+    struct HevcInfo {
+        std::shared_ptr<C2StreamColorAspectsInfo::output> color;
+        std::shared_ptr<C2StreamHdrStaticInfo::output> hdr;
+    };
+    HevcInfo mHevcInfo;
+    std::map<int32_t, HevcInfo> mHevcFrames;
     // The queue of works that haven't processed and sent to |mDecoder|.
     std::queue<std::unique_ptr<C2Work>> mPendingWorks;
     // The works whose input buffers are sent to |mDecoder|. The key is the

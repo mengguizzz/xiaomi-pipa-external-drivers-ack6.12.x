@@ -99,6 +99,7 @@ private:
     // former has higher priority. This parameter is used for component to provide color aspects
     // as C2Info in decoded output buffers.
     std::shared_ptr<C2StreamColorAspectsInfo::output> mColorAspects;
+    std::shared_ptr<C2StreamHdrStaticInfo::output> mHdrStaticInfo;
 
     c2_status_t mInitStatus;
     std::optional<VideoCodec> mVideoCodec;

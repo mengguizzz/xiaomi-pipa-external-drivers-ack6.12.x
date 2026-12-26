@@ -407,6 +407,35 @@ DecodeInterface::DecodeInterface(const std::string& name,
                     .withSetter(DefaultColorAspectsSetter)
                     .build());
 
+    // Codec2InfoBuilder derives HEVCProfileMain10HDR10 from Main 10 and
+    // static metadata support. Protected access units cannot be inspected.
+    if (!secureMode && mVideoCodec == VideoCodec::HEVC &&
+        std::find(profiles.begin(), profiles.end(), C2Config::PROFILE_HEVC_MAIN_10) !=
+                profiles.end()) {
+        helper->addStructDescriptors<C2MasteringDisplayColorVolumeStruct, C2ColorXyStruct>();
+        addParameter(
+                DefineParam(mHdrStaticInfo, C2_PARAMKEY_HDR_STATIC_INFO)
+                    .withDefault(new C2StreamHdrStaticInfo::output(0u, C2HdrStaticMetadataStruct{}))
+                    .withFields({
+                        C2F(mHdrStaticInfo, mastering.red.x).inRange(0.f, 1.f),
+                        C2F(mHdrStaticInfo, mastering.red.y).inRange(0.f, 1.f),
+                        C2F(mHdrStaticInfo, mastering.green.x).inRange(0.f, 1.f),
+                        C2F(mHdrStaticInfo, mastering.green.y).inRange(0.f, 1.f),
+                        C2F(mHdrStaticInfo, mastering.blue.x).inRange(0.f, 1.f),
+                        C2F(mHdrStaticInfo, mastering.blue.y).inRange(0.f, 1.f),
+                        C2F(mHdrStaticInfo, mastering.white.x).inRange(0.f, 1.f),
+                        C2F(mHdrStaticInfo, mastering.white.y).inRange(0.f, 1.f),
+                        C2F(mHdrStaticInfo, mastering.maxLuminance).inRange(0.f, 65535.f),
+                        C2F(mHdrStaticInfo, mastering.minLuminance).inRange(0.f, 65535.f),
+                        C2F(mHdrStaticInfo, maxCll).inRange(0.f, 65535.f),
+                        C2F(mHdrStaticInfo, maxFall).inRange(0.f, 65535.f)
+                    })
+                    .withSetter(+[](bool, C2P<C2StreamHdrStaticInfo::output>&) {
+                        return C2R::Ok();
+                    })
+                    .build());
+    }
+
     // At this moment v4l2_codec2 support decoding this information only for
     // unprotected H264 and both protected and unprotected HEVC.
     if ((mVideoCodec == VideoCodec::H264 && !secureMode) || mVideoCodec == VideoCodec::HEVC) {

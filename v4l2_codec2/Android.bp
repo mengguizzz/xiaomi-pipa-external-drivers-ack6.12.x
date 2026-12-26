@@ -51,3 +51,13 @@ license {
         "NOTICE",
     ],
 }
+
+cc_test {
+    name: "pipa_hevc_headers_test",
+    gtest: false,
+    srcs: ["tests/HevcHeadersTest.cpp"],
+    shared_libs: [
+        "libv4l2_codec2_common",
+        "libstagefright_foundation",
+    ],
+}
